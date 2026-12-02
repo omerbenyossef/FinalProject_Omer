@@ -472,10 +472,20 @@ export default function Play() {
 
       {/* A friendly is one tap and no list, so it is not a tab — it is the
           button over all three of them. */}
-      <button type="button" className="pl-fab" onClick={() => navigate("/friendly/new")}>
-        <PlusIcon aria-hidden="true" />
-        {t("משחק ידידותי")}
-      </button>
+      {/* The button over the tabs does what the tab in front of it is about.
+          On "join" that is opening an event of your own — which had no way in
+          at all once this screen replaced the old open-games page. */}
+      {tab === "open" ? (
+        <button type="button" className="pl-fab" onClick={() => navigate("/games/open/new")}>
+          <PlusIcon aria-hidden="true" />
+          {t("פתיחת אירוע")}
+        </button>
+      ) : (
+        <button type="button" className="pl-fab" onClick={() => navigate("/friendly/new")}>
+          <PlusIcon aria-hidden="true" />
+          {t("משחק ידידותי")}
+        </button>
+      )}
     </div>
   );
 }

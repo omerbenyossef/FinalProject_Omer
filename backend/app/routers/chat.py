@@ -142,6 +142,7 @@ def get_chat(
         opponent_label=opponent_label(db, match, current_user.id),
         opponents=[schemas.PairPlayerOut.model_validate(u) for u in opponents(db, match, current_user.id)],
         can_send=_is_open(match),
+        scheduled_at=match.scheduled_at,
         messages=[_to_out(m, current_user.id) for m in messages],
     )
 

@@ -27,7 +27,10 @@ if SECRET_KEY == _DEV_SECRET and not os.environ.get("DATABASE_URL", "").startswi
             "in the service's environment and deploy again."
         )
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7
+# Three months. A week meant signing in again every week, on a phone, for an
+# app somebody opens twice a week — and the sign-in screen is the one place
+# this app has nothing to offer.
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 90
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 

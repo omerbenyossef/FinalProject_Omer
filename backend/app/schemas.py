@@ -1075,6 +1075,10 @@ class MatchChatOut(BaseModel):
     opponent_label: str = ""
     opponents: list[PairPlayerOut] = []
     can_send: bool = True
+    # Null while nothing is agreed. The screen opens straight from "invitation
+    # accepted", where sorting a time is the whole reason it opened, so it has
+    # to know whether that is still owed.
+    scheduled_at: Optional[UtcDatetime] = None
     messages: list[MatchMessageOut] = []
 
 

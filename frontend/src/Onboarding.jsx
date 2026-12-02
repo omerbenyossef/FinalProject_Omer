@@ -115,6 +115,7 @@ export default function Onboarding() {
   const [step, setStep] = useState(0);
   const [showRating, setShowRating] = useState(false);
   const [alreadyRated, setAlreadyRated] = useState(null);
+  const [neverRated, setNeverRated] = useState(false);
 
   // Two ways out that don't depend on this browser remembering anything.
   //
@@ -144,21 +145,58 @@ export default function Onboarding() {
   // Whether to hand off to the questionnaire at the end: a player who somehow
   // already has a level for this sport would only hit "you already have a
   // rating" there, so for them the last button just closes.
+  //
+  // It also answers the other question — whether this is somebody's very
+  // first visit. A player with no level in any sport has nothing this app can
+  // work with: no league will take them, nobody can be matched against them,
+  // and the table has nowhere to put them. So they are asked, intro or no
+  // intro, whether or not the story was skipped and whether or not the flag
+  // that remembers the story survived.
   useEffect(() => {
-    if (dismissed || !selectedSportId) return;
+    if (!selectedSportId) return;
     api
       .myRatings()
-      .then((ratings) => setAlreadyRated(ratings.some((r) => r.sport_id === selectedSportId)))
-      .catch(() => setAlreadyRated(true));
-  }, [dismissed, selectedSportId]);
-
-  if (dismissed) return null;
+      .then((ratings) => {
+        setAlreadyRated(ratings.some((r) => r.sport_id === selectedSportId));
+        setNeverRated(ratings.length === 0);
+      })
+      .catch(() => {
+        setAlreadyRated(true);
+        setNeverRated(false);
+      });
+  }, [selectedSportId]);
 
   const sportName = sports.find((s) => s.id === selectedSportId)?.name;
+
+  // The intro is over, or was never shown, and there is still no level.
+  if (dismissed && !showRating && neverRated && selectedSportId) {
+    return (
+      <RatingQuestionnaire
+        initial
+        sportId={selectedSportId}
+        sportName={sportName}
+        onClose={() => setNeverRated(false)}
+      />
+    );
+  }
+
+  if (dismissed) return null;
 
   // The seen flag is written when the whole sequence is over, questionnaire
   // included — PageHelp waits on that same flag before popping its own
   // explanation, and it shouldn't land on top of the questionnaire.
+  // Skipping the story is fine; arriving with no level is not. Everything in
+  // this app is built on the number — which league will take you, who you are
+  // matched against, where you sit in the table — so "skip" moves on to the
+  // questionnaire rather than past it.
+  function skip() {
+    if (selectedSportId && alreadyRated === false) {
+      setShowRating(true);
+      return;
+    }
+    close();
+  }
+
   function close() {
     markIntroSeen();
     setDismissed(true);
@@ -197,7 +235,7 @@ export default function Onboarding() {
           <span className="ob-wordmark">RALLY</span>
           <span className="ob-dot" aria-hidden="true" />
         </div>
-        <button type="button" className="ob-skip" onClick={close}>
+        <button type="button" className="ob-skip" onClick={skip}>
           {t("דלג")}
         </button>
       </div>

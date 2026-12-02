@@ -2016,6 +2016,8 @@ const PAIRS = [
   ["אין לו דירוג בענף הזה", "No rating in this sport yet"],
   ["החבר שלי לא באפליקציה — שלח קישור", "My friend isn't on Rally — send a link"],
   ["לליגה", "Open the league"],
+  ["פתיחת אירוע", "Open an event"],
+  ["דברו עם {name} כדי לקבוע שעה למשחק", "Chat with {name} to sort a time for the match"],
 ];
 
 const heToEn = {};

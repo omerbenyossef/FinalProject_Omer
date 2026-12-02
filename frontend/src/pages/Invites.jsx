@@ -66,12 +66,19 @@ export default function Invites() {
       entry.match.player1.id !== user?.id
   );
 
-  async function run(matchId, fn) {
+  async function run(matchId, fn, { thenChat = false } = {}) {
     setBusyId(matchId);
     setError("");
     try {
       await fn();
       await reload();
+      // Accepting settles that you are playing; it settles nothing about
+      // when. The conversation is where that gets sorted, so that is where
+      // accepting lands.
+      if (thenChat) {
+        navigate(`/matches/${matchId}/chat`);
+        return;
+      }
     } catch (err) {
       // 409 means several times were offered and one has to be picked — that
       // choice lives on the match's own screen.
@@ -183,7 +190,13 @@ export default function Invites() {
                   type="button"
                   className="needs-action-primary lime"
                   disabled={busy}
-                  onClick={() => run(m.id, () => acceptFriendlyInvitation(api, m))}
+                  onClick={() =>
+                    run(m.id, () => acceptFriendlyInvitation(api, m), {
+                      // With a time already proposed, accepting agrees to it
+                      // and there is nothing left to arrange.
+                      thenChat: !m.scheduled_at,
+                    })
+                  }
                 >
                   <span className="needs-action-dot" aria-hidden="true" />
                   {t("אשר הזמנה")}

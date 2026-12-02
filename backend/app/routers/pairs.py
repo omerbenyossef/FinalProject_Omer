@@ -314,6 +314,19 @@ def propose_pair(
     db.add(pair)
     db.commit()
     db.refresh(pair)
+    # Nothing used to leave the building here, so the only way to learn you
+    # had been asked was to open the partners screen and notice.
+    notify_user(
+        db,
+        partner.id,
+        f"{current_user.name} רוצה לשחק איתך בזוגות",
+        "אפשר לאשר או לדחות במסך השותפים",
+        "/partners",
+        type="pair_invite",
+        actor_name=current_user.name,
+        title_en=f"{current_user.name} wants to pair up with you",
+        body_en="Accept or decline on the partners screen",
+    )
     return _out(pair, current_user.id, db)
 
 
@@ -334,6 +347,17 @@ def accept_pair(
     seed_pair_level(db, pair)
     db.commit()
     db.refresh(pair)
+    notify_user(
+        db,
+        pair.proposed_by,
+        "יש לך שותף",
+        f"{current_user.name} אישר/ה את ההזמנה — אתם צמד",
+        "/partners",
+        type="pair_accepted",
+        actor_name=current_user.name,
+        title_en="You have a partner",
+        body_en=f"{current_user.name} accepted — you are a pair",
+    )
     return _out(pair, current_user.id, db)
 
 
@@ -351,6 +375,33 @@ def decline_pair(
         raise HTTPException(status_code=400, detail="ההצעה כבר טופלה")
     pair.status = models.PairStatus.declined
     db.commit()
+    # Only the side that did not act hears about it: withdrawing your own
+    # proposal is not news to you.
+    other = pair.other_player_id(current_user.id)
+    if other and pair.proposed_by == current_user.id:
+        notify_user(
+            db,
+            other,
+            f"{current_user.name} ביטל/ה את ההצעה לצמד",
+            "אפשר להציע לשחקן אחר",
+            "/partners",
+            type="pair_declined",
+            actor_name=current_user.name,
+            title_en=f"{current_user.name} withdrew the pair request",
+            body_en="You can ask somebody else",
+        )
+    elif other:
+        notify_user(
+            db,
+            other,
+            f"{current_user.name} דחה/תה את ההצעה לצמד",
+            "אפשר להציע לשחקן אחר",
+            "/partners",
+            type="pair_declined",
+            actor_name=current_user.name,
+            title_en=f"{current_user.name} declined the pair request",
+            body_en="You can ask somebody else",
+        )
     return schemas.MessageOut(message="ההצעה נדחתה")
 
 

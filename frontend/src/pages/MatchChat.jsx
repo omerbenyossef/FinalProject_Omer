@@ -152,6 +152,26 @@ export default function MatchChat() {
         )}
       </div>
 
+      {/* Reached from "invitation accepted", where the next thing owed is a
+          time. The banner stays until there is one, and leads to the screen
+          that sets it — so the conversation has somewhere to land. */}
+      {!chat.scheduled_at && chat.can_send && (
+        <div className="chat-sort">
+          <span className="chat-sort-text" dir="auto">
+            {t("דברו עם {name} כדי לקבוע שעה למשחק", {
+              name: facing.one?.name || facing.label,
+            })}
+          </span>
+          <button
+            type="button"
+            className="chat-sort-btn"
+            onClick={() => navigate(`/matches/${matchId}/schedule`)}
+          >
+            {t("קבעו זמן")}
+          </button>
+        </div>
+      )}
+
       <div className="chat-scroll">
         {chat.messages.length === 0 && (
           <p className="chat-empty">

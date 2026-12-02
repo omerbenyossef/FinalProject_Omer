@@ -35,8 +35,17 @@ export function AuthProvider({ children }) {
           api.updateProfile({ language: chosen }).catch(() => {});
         }
       })
-      .catch(() => {
-        if (!timedOut) localStorage.removeItem("token");
+      .catch((err) => {
+        // Only a server that says "this token is not valid" is a reason to
+        // throw it away. Anything else — a cold start that answered 502, a
+        // dropped connection, a tunnel that ate the request — used to log the
+        // player out for good, which is why signing in again became a habit.
+        if (err?.status === 401 || err?.status === 403) {
+          localStorage.removeItem("token");
+          return;
+        }
+        // The token stays; the next load will try again.
+        if (!timedOut) setLoading(false);
       })
       .finally(() => {
         clearTimeout(timeout);
