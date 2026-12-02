@@ -153,6 +153,20 @@ export const api = {
       method: "POST",
       body: pairId ? { pair_id: pairId } : {},
     }),
+  // Inviting somebody who is already here: a named invitation they can accept
+  // or decline, rather than a link they can only ignore.
+  leagueInviteCandidates: (id, q = "") =>
+    request(`/leagues/${id}/invite-candidates${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  invitePlayerToLeague: (id, userId) =>
+    request(`/leagues/${id}/invites`, { method: "POST", body: { user_id: userId } }),
+  myLeagueInvitations: () => request(`/leagues/mine/invitations`),
+  acceptLeagueInvitation: (inviteId, pairId = null) =>
+    request(`/leagues/invitations/${inviteId}/accept`, {
+      method: "POST",
+      body: pairId ? { pair_id: pairId } : {},
+    }),
+  declineLeagueInvitation: (inviteId) =>
+    request(`/leagues/invitations/${inviteId}/decline`, { method: "POST" }),
   deleteLeague: (id) => request(`/leagues/${id}`, { method: "DELETE" }),
   updateLeagueRules: (id, data) => request(`/leagues/${id}/rules`, { method: "PATCH", body: data }),
   // pairId: a doubles league is entered by the pair, so it is the pair's

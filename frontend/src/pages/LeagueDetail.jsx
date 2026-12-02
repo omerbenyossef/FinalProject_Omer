@@ -7,7 +7,15 @@ import { useOpenAction } from "../OpenActionContext.jsx";
 import SetScoreForm from "../SetScoreForm.jsx";
 import Avatar from "../Avatar.jsx";
 import RatingQuestionnaire from "../RatingQuestionnaire.jsx";
-import { UserPlusIcon, CalendarIcon, ChevronIcon, SettingsIcon, PlusIcon } from "../Icons.jsx";
+import {
+  UserPlusIcon,
+  CalendarIcon,
+  ChevronIcon,
+  SettingsIcon,
+  PlusIcon,
+  SearchIcon,
+  CheckIcon,
+} from "../Icons.jsx";
 import {
   formatSets,
   roundDueDateObj,
@@ -24,7 +32,7 @@ import {
   standingIsMine,
   standingSide,
 } from "../matchUtils.js";
-import { SkeletonPageHeader, SkeletonHeroStat, SkeletonStandingsTable } from "../Skeleton.jsx";
+import { SkeletonPageHeader, SkeletonHeroStat, SkeletonStandingsTable, SkeletonBar } from "../Skeleton.jsx";
 import PageHelp from "../PageHelp.jsx";
 import EmptyLine from "../EmptyLine.jsx";
 
@@ -92,6 +100,7 @@ export default function LeagueDetail() {
   const [inviteToken, setInviteToken] = useState(null);
   const [inviteError, setInviteError] = useState("");
   const [inviteLoading, setInviteLoading] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const [activeTab, setActiveTab] = useState("standings");
   const [selectedRound, setSelectedRound] = useState(null);
   const [ratingFlow, setRatingFlow] = useState(null); // { existingResult } | null
@@ -809,12 +818,20 @@ export default function LeagueDetail() {
         <button
           type="button"
           className="invite-fab"
-          onClick={handleShareWhatsApp}
-          disabled={inviteLoading}
+          onClick={() => setInviting(true)}
         >
           <UserPlusIcon aria-hidden="true" />
-          {inviteLoading ? t("טוען...") : t("הזמן חבר לליגה")}
+          {t("הזמן חבר לליגה")}
         </button>
+      )}
+
+      {inviting && (
+        <InviteSheet
+          leagueId={leagueId}
+          onClose={() => setInviting(false)}
+          onShareLink={handleShareWhatsApp}
+          shareBusy={inviteLoading}
+        />
       )}
 
       {ratingFlow && (
@@ -826,6 +843,110 @@ export default function LeagueDetail() {
           onJoined={handleRatingJoined}
         />
       )}
+    </div>
+  );
+}
+
+// Asking somebody who is already on Rally. A link can only be ignored; this
+// arrives with a name on it, in their notifications, and can be declined.
+function InviteSheet({ leagueId, onClose, onShareLink, shareBusy }) {
+  const { t } = useLanguage();
+  const [query, setQuery] = useState("");
+  const [people, setPeople] = useState(null);
+  const [sent, setSent] = useState({});
+  const [busyId, setBusyId] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    const id = setTimeout(() => {
+      api
+        .leagueInviteCandidates(leagueId, query)
+        .then((rows) => live && setPeople(rows))
+        .catch((err) => live && setError(err.message));
+    }, query ? 250 : 0);
+    return () => {
+      live = false;
+      clearTimeout(id);
+    };
+  }, [leagueId, query]);
+
+  async function invite(person) {
+    setBusyId(person.id);
+    setError("");
+    try {
+      await api.invitePlayerToLeague(leagueId, person.id);
+      setSent((cur) => ({ ...cur, [person.id]: true }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="confirm-sheet-overlay" onClick={onClose}>
+      <div className="confirm-sheet inv-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="confirm-sheet-handle" />
+        <div className="confirm-sheet-title">{t("הזמן חבר לליגה")}</div>
+
+        <div className="inv-search">
+          <SearchIcon className="inv-search-icon" aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("חיפוש שחקן בשם")}
+          />
+        </div>
+
+        {error && <p className="error">{t(error)}</p>}
+
+        <div className="inv-list">
+          {people == null && <SkeletonBar />}
+          {people?.length === 0 && (
+            <p className="inv-empty">{t("לא נמצא שחקן בשם הזה")}</p>
+          )}
+          {(people ?? []).map((row) => {
+            const done = sent[row.user.id] || row.invite_status === "pending";
+            return (
+              <div className="inv-row" key={row.user.id} dir="ltr">
+                <Avatar name={row.user.name} photoUrl={row.user.photo_url} size={34} />
+                <span className="inv-row-body">
+                  <span className="inv-row-name">
+                    <bdi>{row.user.name}</bdi>
+                  </span>
+                  <span className="inv-row-sub">
+                    {row.level != null
+                      ? `NTRP ${row.level.toFixed(1)}`
+                      : t("אין לו דירוג בענף הזה")}
+                  </span>
+                </span>
+                {done ? (
+                  <span className="inv-sent">
+                    <CheckIcon aria-hidden="true" />
+                    {t("נשלח")}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="inv-btn"
+                    onClick={() => invite(row.user)}
+                    disabled={busyId === row.user.id}
+                  >
+                    {t("הזמן")}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Whoever is not here yet can only be reached by a link. */}
+        <button type="button" className="inv-share" onClick={onShareLink} disabled={shareBusy}>
+          {shareBusy ? t("טוען...") : t("החבר שלי לא באפליקציה — שלח קישור")}
+        </button>
+      </div>
     </div>
   );
 }

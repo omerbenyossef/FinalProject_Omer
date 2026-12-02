@@ -478,6 +478,127 @@ def _rank_impact(db: Session, league: models.League, match: models.Match, user_i
     return old_rank, new_rank, members_total
 
 
+# --- Invitations to one named player, sent inside the app ------------------
+#
+# These three sit above the /{league_id} routes on purpose: "invitations" is
+# not an integer, and a path that reaches /{league_id} first answers 422.
+
+
+def _entrant_count(league: models.League) -> int:
+    rows = league.memberships
+    if league.is_doubles:
+        return len({r.pair_id for r in rows if r.pair_id})
+    return len(rows)
+
+
+def _invitation_out(invite: models.LeagueInvite) -> schemas.LeagueInvitationOut:
+    league = invite.league
+    return schemas.LeagueInvitationOut(
+        id=invite.id,
+        league_id=league.id,
+        league_name=league.name,
+        sport_id=league.sport_id,
+        sport_name=league.sport.name if league.sport else "",
+        is_doubles=bool(league.is_doubles),
+        inviter_name=invite.inviter.name if invite.inviter else "",
+        members=_entrant_count(league),
+        capacity=league.capacity,
+        level_min=league.level_min,
+        level_max=league.level_max,
+        created_at=invite.created_at,
+    )
+
+
+@router.get("/mine/invitations", response_model=list[schemas.LeagueInvitationOut])
+def my_league_invitations(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """League invitations waiting for this player's answer."""
+    invites = (
+        db.query(models.LeagueInvite)
+        .options(
+            joinedload(models.LeagueInvite.league).joinedload(models.League.sport),
+            joinedload(models.LeagueInvite.league).joinedload(models.League.memberships),
+            joinedload(models.LeagueInvite.inviter),
+        )
+        .filter(
+            models.LeagueInvite.user_id == current_user.id,
+            models.LeagueInvite.status == "pending",
+        )
+        .order_by(models.LeagueInvite.created_at.desc())
+        .all()
+    )
+    out = []
+    for invite in invites:
+        if not invite.league:
+            continue
+        # Already in, by a link or by someone else's doing: the invitation has
+        # been answered by events, so it stops asking.
+        if any(m.user_id == current_user.id for m in invite.league.memberships):
+            invite.status = "accepted"
+            invite.responded_at = datetime.utcnow()
+            continue
+        out.append(_invitation_out(invite))
+    db.commit()
+    return out
+
+
+def _load_invitation(db: Session, invite_id: int, user_id: int) -> models.LeagueInvite:
+    invite = (
+        db.query(models.LeagueInvite)
+        .options(joinedload(models.LeagueInvite.league))
+        .filter(models.LeagueInvite.id == invite_id)
+        .first()
+    )
+    if not invite or invite.user_id != user_id or not invite.league:
+        raise HTTPException(status_code=404, detail="ההזמנה לא נמצאה")
+    if invite.status != "pending":
+        raise HTTPException(status_code=400, detail="ההזמנה כבר טופלה")
+    return invite
+
+
+@router.post("/invitations/{invite_id}/accept", response_model=schemas.LeagueOut)
+def accept_league_invitation(
+    invite_id: int,
+    payload: schemas.JoinLeagueRequest = schemas.JoinLeagueRequest(),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Being named in the invitation is the authorisation; capacity, the level
+    range and needing a pair are still checked where they always were."""
+    invite = _load_invitation(db, invite_id, current_user.id)
+    out = _join_league_core(db, invite.league, current_user, payload.pair_id, invited=True)
+    invite.status = "accepted"
+    invite.responded_at = datetime.utcnow()
+    notify_user(
+        db,
+        invite.invited_by,
+        "{name} הצטרף/ה לליגה".replace("{name}", current_user.name),
+        invite.league.name,
+        url=f"/leagues/{invite.league_id}",
+        type="member_joined",
+        actor_name=current_user.name,
+        league_id=invite.league_id,
+        body_en=invite.league.name,
+        title_en=f"{current_user.name} joined the league",
+    )
+    db.commit()
+    return out
+
+
+@router.post("/invitations/{invite_id}/decline", status_code=204)
+def decline_league_invitation(
+    invite_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    invite = _load_invitation(db, invite_id, current_user.id)
+    invite.status = "declined"
+    invite.responded_at = datetime.utcnow()
+    db.commit()
+
+
 @router.get("/mine/open-items", response_model=schemas.OpenItemsOut)
 def my_open_items(
     db: Session = Depends(get_db),
@@ -1401,6 +1522,145 @@ def _live_invite_link(db: Session, league_id: int) -> models.LeagueInviteLink | 
     )
 
 
+def _require_inviter(league: models.League, user: models.User) -> None:
+    """Who may bring somebody in: the creator, any member, or an admin."""
+    is_member = any(m.user_id == user.id for m in league.memberships)
+    if league.created_by != user.id and not is_member and not user.is_admin:
+        raise HTTPException(status_code=403, detail="רק חברי הליגה יכולים להזמין אליה")
+
+
+@router.get(
+    "/{league_id}/invite-candidates", response_model=list[schemas.LeagueInviteCandidateOut]
+)
+def league_invite_candidates(
+    league_id: int,
+    q: str = "",
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Who is left to ask. Members are gone from the list, and anybody already
+    asked comes through marked rather than hidden, so the inviter can see that
+    they did it."""
+    league = _get_league_or_404(db, league_id)
+    _require_inviter(league, current_user)
+
+    member_ids = {m.user_id for m in league.memberships}
+    asked = {
+        inv.user_id: inv.status
+        for inv in db.query(models.LeagueInvite)
+        .filter(models.LeagueInvite.league_id == league_id)
+        .all()
+    }
+
+    query = db.query(models.User).filter(
+        models.User.id != current_user.id,
+        # A closed account is anonymised rather than removed, and a demo player
+        # exists for one screenshot: neither is a person to invite.
+        models.User.deleted_at.is_(None),
+        models.User.is_demo.isnot(True),
+    )
+    text = q.strip()
+    if text:
+        query = query.filter(models.User.name.ilike(f"%{text}%"))
+    people = [u for u in query.order_by(models.User.name).limit(200).all() if u.id not in member_ids]
+
+    ratings = {
+        r.user_id: r
+        for r in db.query(models.PlayerRating)
+        .filter(
+            models.PlayerRating.sport_id == league.sport_id,
+            models.PlayerRating.user_id.in_([u.id for u in people]) if people else False,
+        )
+        .all()
+    }
+
+    out: list[schemas.LeagueInviteCandidateOut] = []
+    for person in people:
+        rating = ratings.get(person.id)
+        out.append(
+            schemas.LeagueInviteCandidateOut(
+                user=schemas.MemberOut.model_validate(person),
+                level=round_to_half(rating.level) if rating else None,
+                rated=rating is not None,
+                same_area=bool(person.area and current_user.area and person.area == current_user.area),
+                invite_status=asked.get(person.id),
+            )
+        )
+    # Somebody at this league's level, in this player's own area, is the most
+    # likely answer to "who should I ask"; the rest keep their alphabetical
+    # order underneath.
+    def fits(candidate: schemas.LeagueInviteCandidateOut) -> bool:
+        return (
+            candidate.level is not None
+            and league.level_min <= candidate.level <= league.level_max
+        )
+
+    out.sort(key=lambda c: (not fits(c), not c.same_area, c.user.name))
+    return out[:60]
+
+
+@router.post("/{league_id}/invites", status_code=201, response_model=schemas.MessageOut)
+def invite_player_to_league(
+    league_id: int,
+    payload: schemas.LeagueInviteCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    league = _get_league_or_404(db, league_id)
+    _require_inviter(league, current_user)
+    if payload.user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="אי אפשר להזמין את עצמך")
+
+    person = (
+        db.query(models.User)
+        .filter(
+            models.User.id == payload.user_id,
+            models.User.deleted_at.is_(None),
+            models.User.is_demo.isnot(True),
+        )
+        .first()
+    )
+    if not person:
+        raise HTTPException(status_code=404, detail="השחקן לא נמצא")
+    if any(m.user_id == person.id for m in league.memberships):
+        raise HTTPException(status_code=400, detail="השחקן כבר בליגה")
+
+    existing = (
+        db.query(models.LeagueInvite)
+        .filter(
+            models.LeagueInvite.league_id == league_id,
+            models.LeagueInvite.user_id == person.id,
+            models.LeagueInvite.status == "pending",
+        )
+        .first()
+    )
+    if existing:
+        raise HTTPException(status_code=400, detail="כבר הזמנת את השחקן הזה")
+
+    db.add(
+        models.LeagueInvite(
+            league_id=league_id,
+            user_id=person.id,
+            invited_by=current_user.id,
+            status="pending",
+        )
+    )
+    db.commit()
+    notify_user(
+        db,
+        person.id,
+        f"{current_user.name} הזמין/ה אותך לליגה",
+        league.name,
+        url="/invites",
+        type="league_invite",
+        actor_name=current_user.name,
+        league_id=league_id,
+        title_en=f"{current_user.name} invited you to a league",
+        body_en=league.name,
+    )
+    return schemas.MessageOut(message="ההזמנה נשלחה")
+
+
 @router.post("/{league_id}/invite-links", response_model=schemas.LeagueInviteLinkOut)
 def create_league_invite_link(
     league_id: int,
@@ -1412,9 +1672,7 @@ def create_league_invite_link(
     the current one first, which is how a link that went to the wrong person
     is taken back."""
     league = _get_league_or_404(db, league_id)
-    is_member = any(m.user_id == current_user.id for m in league.memberships)
-    if league.created_by != current_user.id and not is_member and not current_user.is_admin:
-        raise HTTPException(status_code=403, detail="רק חברי הליגה יכולים להזמין אליה")
+    _require_inviter(league, current_user)
 
     existing = _live_invite_link(db, league_id)
     if existing and not rotate:

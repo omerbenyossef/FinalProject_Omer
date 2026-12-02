@@ -3,7 +3,7 @@ from typing import Annotated, Optional
 
 from pydantic import BaseModel, EmailStr, Field, PlainSerializer, field_validator
 
-from .models import MatchStatus, MatchKind, FriendlyInviteStatus, PairStatus
+from .models import MatchStatus, MatchKind, FriendlyInviteStatus, PairStatus, RATING_MIN, RATING_MAX
 
 
 def _utc_iso(value: datetime) -> str:
@@ -742,6 +742,39 @@ class LeagueInviteLinkInfoOut(BaseModel):
     is_member: bool = False
     is_full: bool = False
     revoked: bool = False
+
+
+class LeagueInviteCandidateOut(BaseModel):
+    """Somebody who could be asked into this league, and whether they already
+    have been. Carries the level so the inviter can see who actually fits."""
+
+    user: MemberOut
+    level: Optional[float] = None
+    rated: bool = True
+    same_area: bool = False
+    # pending | accepted | declined, or null when nobody has asked them yet.
+    invite_status: Optional[str] = None
+
+
+class LeagueInviteCreate(BaseModel):
+    user_id: int
+
+
+class LeagueInvitationOut(BaseModel):
+    """An invitation as the person being asked sees it."""
+
+    id: int
+    league_id: int
+    league_name: str
+    sport_id: int
+    sport_name: str = ""
+    is_doubles: bool = False
+    inviter_name: str = ""
+    members: int = 0
+    capacity: Optional[int] = None
+    level_min: float = RATING_MIN
+    level_max: float = RATING_MAX
+    created_at: Optional[UtcDatetime] = None
 
 
 class PairInviteLinkCreate(BaseModel):

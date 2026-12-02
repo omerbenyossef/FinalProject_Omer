@@ -724,6 +724,36 @@ class LeagueInviteLink(Base):
     league = relationship("League")
 
 
+class LeagueInvite(Base):
+    """An invitation to one named player, sent inside the app.
+
+    The share link is for somebody who is not here yet; this is for somebody
+    who is. It carries a name, so the person being asked sees who asked and
+    which league, and it can be declined — a link can only be ignored.
+
+    A row survives its answer: an accepted or declined invitation is how the
+    inviter's screen knows not to offer the same person again, and how a
+    second invitation to somebody who said no stays a deliberate act.
+    """
+
+    __tablename__ = "league_invites"
+
+    id = Column(Integer, primary_key=True, index=True)
+    league_id = Column(Integer, ForeignKey("leagues.id"), nullable=False, index=True)
+    # Who is being asked.
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    invited_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    # pending | accepted | declined. A plain string rather than an Enum: a new
+    # Postgres type is not something add_missing_columns can create.
+    status = Column(String, nullable=False, default="pending")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    responded_at = Column(DateTime, nullable=True)
+
+    league = relationship("League")
+    user = relationship("User", foreign_keys=[user_id])
+    inviter = relationship("User", foreign_keys=[invited_by])
+
+
 class PairInviteLink(Base):
     """A one-time link asking somebody to be your partner.
 

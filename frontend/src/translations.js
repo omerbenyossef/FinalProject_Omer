@@ -2011,6 +2011,11 @@ const PAIRS = [
   ["אירוע אחד לידך", "1 event near you"],
   ["{n} אירועים לידך", "{n} events near you"],
   ["בחירת פרטנר", "Pick partner"],
+  ["חיפוש שחקן בשם", "Search for a player by name"],
+  ["לא נמצא שחקן בשם הזה", "No player by that name"],
+  ["אין לו דירוג בענף הזה", "No rating in this sport yet"],
+  ["החבר שלי לא באפליקציה — שלח קישור", "My friend isn't on Rally — send a link"],
+  ["לליגה", "Open the league"],
 ];
 
 const heToEn = {};

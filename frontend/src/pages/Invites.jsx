@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../AuthContext.jsx";
@@ -17,6 +17,43 @@ export default function Invites() {
   const { nextMatches, matchesLoading, reload } = useOpenAction();
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
+  // League invitations with a name on them, sent from inside the app. They
+  // belong on this screen for the same reason the friendlies do: somebody is
+  // waiting on an answer.
+  const [leagueInvites, setLeagueInvites] = useState([]);
+
+  const loadLeagueInvites = useCallback(() => {
+    api
+      .myLeagueInvitations()
+      .then(setLeagueInvites)
+      .catch(() => setLeagueInvites([]));
+  }, []);
+
+  useEffect(loadLeagueInvites, [loadLeagueInvites]);
+
+  async function answerLeague(invite, accept) {
+    setBusyId(`lg${invite.id}`);
+    setError("");
+    try {
+      if (!accept) {
+        await api.declineLeagueInvitation(invite.id);
+      } else if (invite.is_doubles) {
+        // A doubles league is entered by a pair, and which pair is a question
+        // this row cannot ask. The league's own screen asks it.
+        navigate(`/leagues/${invite.league_id}`);
+        return;
+      } else {
+        await api.acceptLeagueInvitation(invite.id);
+        navigate(`/leagues/${invite.league_id}`);
+        return;
+      }
+      loadLeagueInvites();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   const invites = nextMatches.filter(
     (entry) =>
@@ -57,12 +94,62 @@ export default function Invites() {
         <span className="sched-nav-label">{t("INVITES")}</span>
       </div>
 
-      <div className="needs-count">{invites.length}</div>
-      <div className="needs-count-sub">{t("משחקים שהוצעו לך")}</div>
+      <div className="needs-count">{invites.length + leagueInvites.length}</div>
+      <div className="needs-count-sub">{t("מחכה לתשובה שלך")}</div>
 
       {error && <p className="error">{t(error)}</p>}
 
-      {!matchesLoading && invites.length === 0 && (
+      {leagueInvites.length > 0 && (
+        <div className="needs-list">
+          {leagueInvites.map((invite) => {
+            const busy = busyId === `lg${invite.id}`;
+            return (
+              <div className="needs-item" key={`lg${invite.id}`}>
+                <div className="needs-item-head">
+                  <span className="needs-item-type">{t("הזמנה לליגה")}</span>
+                  {invite.created_at && (
+                    <span className="needs-item-age" dir="ltr">
+                      {timeAgoLabel(new Date(invite.created_at), t)}
+                    </span>
+                  )}
+                </div>
+                <div className="needs-item-opponent">
+                  <span className="needs-item-name" dir="auto">
+                    {invite.league_name}
+                  </span>
+                </div>
+                {/* The name is isolated: a line that opens with a Hebrew name
+                    flips whole in an English UI. */}
+                <div className="needs-item-context" dir="ltr">
+                  <bdi>{invite.inviter_name}</bdi> {t("הזמין/ה אותך")}
+                  {` · ${t("{n} שחקנים", { n: invite.members })}`}
+                </div>
+                <div className="needs-item-actions">
+                  <button
+                    type="button"
+                    className="needs-action-primary lime"
+                    disabled={busy}
+                    onClick={() => answerLeague(invite, true)}
+                  >
+                    <span className="needs-action-dot" aria-hidden="true" />
+                    {invite.is_doubles ? t("לליגה") : t("הצטרפות לליגה")}
+                  </button>
+                  <button
+                    type="button"
+                    className="needs-action-secondary"
+                    disabled={busy}
+                    onClick={() => answerLeague(invite, false)}
+                  >
+                    {t("דחה הזמנה")}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {!matchesLoading && invites.length === 0 && leagueInvites.length === 0 && (
         <EmptyLine sentence={t("אין הזמנות שמחכות לתשובה שלך.")} />
       )}
 
