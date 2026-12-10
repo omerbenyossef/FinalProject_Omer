@@ -777,6 +777,81 @@ class LeagueInvitationOut(BaseModel):
     created_at: Optional[UtcDatetime] = None
 
 
+# ---- Safety: report & block ------------------------------------------------
+
+
+class ReportCreate(BaseModel):
+    reported_id: int
+    # no_show | abusive | fake_score | fake_profile | other
+    reason: str
+    details: Optional[str] = Field(default=None, max_length=500)
+    match_id: Optional[int] = None
+
+
+class BlockCreate(BaseModel):
+    user_id: int
+
+
+class BlockedPlayerOut(BaseModel):
+    user: MemberOut
+    created_at: Optional[UtcDatetime] = None
+
+
+class ReportRowOut(BaseModel):
+    """One reported player on the admin list — not one report. Somebody with
+    four reports is one person to look at, not four rows to read."""
+
+    user: MemberOut
+    reports: int = 1
+    reporters: int = 1
+    needs_review: bool = False
+    latest_reason: str = ""
+    latest_reporter: str = ""
+    latest_at: Optional[UtcDatetime] = None
+    # On the resolved tab: what was decided, and when.
+    outcome: Optional[str] = None
+    resolved_at: Optional[UtcDatetime] = None
+
+
+class ReportsListOut(BaseModel):
+    rows: list[ReportRowOut] = []
+    open_count: int = 0
+    oldest_at: Optional[UtcDatetime] = None
+
+
+class ReportDetailItemOut(BaseModel):
+    id: int
+    reason: str
+    details: Optional[str] = None
+    reporter_name: str = ""
+    created_at: Optional[UtcDatetime] = None
+    status: str = "open"
+    match_id: Optional[int] = None
+    league_name: Optional[str] = None
+    round_number: Optional[int] = None
+    # For a faked-score report: the result as it stands, and who entered it.
+    match_score: Optional[str] = None
+    match_reported_by: Optional[str] = None
+
+
+class ReportDetailOut(BaseModel):
+    user: MemberOut
+    joined_at: Optional[UtcDatetime] = None
+    open_reports: int = 0
+    reporters: int = 0
+    needs_review: bool = False
+    suspended_until: Optional[UtcDatetime] = None
+    banned: bool = False
+    current: list[ReportDetailItemOut] = []
+    earlier: list[ReportDetailItemOut] = []
+
+
+class ReportActionIn(BaseModel):
+    # dismiss | warn | suspend | ban
+    action: str
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
 class PairInviteLinkCreate(BaseModel):
     sport_id: int
 
@@ -983,6 +1058,11 @@ class PlayerProfileOut(BaseModel):
     streak: int
     streak_won: Optional[bool] = None
     shared_leagues: list[SharedLeagueOut] = []
+    # Safety. `unavailable` is a page with nothing on it but the name: either
+    # of us blocked the other, so neither sees the other's record. `i_blocked`
+    # separates the two cases, because only one of them can be undone here.
+    unavailable: bool = False
+    i_blocked: bool = False
 
 
 class ResultPrediction(BaseModel):

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from .. import models, schemas
 from ..auth import get_current_user
+from ..safety import blocked_ids, is_blocked
 from ..database import get_db
 from ..match_sides import in_pair, mine as match_mine
 from ..match_cleanup import purge_match_references
@@ -1461,7 +1462,14 @@ def get_standings(league_id: int, db: Session = Depends(get_db)):
     all_matches = db.query(models.Match).filter(models.Match.league_id == league_id).all()
     existing_rounds = sorted({m.round_number for m in all_matches if m.round_number})
     latest_round = existing_rounds[-1] if existing_rounds else None
-    completed_matches = [m for m in all_matches if m.status == models.MatchStatus.completed]
+    # A result somebody has reported as invented is held out of the table
+    # until an admin has looked at it. The match keeps its score — that is the
+    # evidence — it simply does not move anybody up or down meanwhile.
+    completed_matches = [
+        m
+        for m in all_matches
+        if m.status == models.MatchStatus.completed and not m.under_review
+    ]
 
     if league.is_doubles:
         return _pair_standings(db, league, completed_matches, latest_round)
@@ -1562,7 +1570,12 @@ def league_invite_candidates(
     text = q.strip()
     if text:
         query = query.filter(models.User.name.ilike(f"%{text}%"))
-    people = [u for u in query.order_by(models.User.name).limit(200).all() if u.id not in member_ids]
+    hidden = blocked_ids(db, current_user.id)
+    people = [
+        u
+        for u in query.order_by(models.User.name).limit(200).all()
+        if u.id not in member_ids and u.id not in hidden
+    ]
 
     ratings = {
         r.user_id: r
@@ -1610,6 +1623,8 @@ def invite_player_to_league(
     _require_inviter(league, current_user)
     if payload.user_id == current_user.id:
         raise HTTPException(status_code=400, detail="אי אפשר להזמין את עצמך")
+    if is_blocked(db, current_user.id, payload.user_id):
+        raise HTTPException(status_code=403, detail="אי אפשר להזמין את השחקן הזה")
 
     person = (
         db.query(models.User)

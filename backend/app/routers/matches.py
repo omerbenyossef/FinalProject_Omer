@@ -5,7 +5,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
 from .. import activity, models, schemas
-from ..auth import get_current_user
+from ..auth import get_current_user, require_active
 from ..database import get_db
 from ..match_cleanup import purge_match_references
 from ..match_sides import is_participant, mine as match_mine, others
@@ -791,6 +791,7 @@ def report_score(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    require_active(current_user)
     _auto_confirm_overdue(db)
     match = (
         db.query(models.Match)

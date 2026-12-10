@@ -45,6 +45,7 @@ import ConfirmResult from "./pages/ConfirmResult.jsx";
 import CorrectScore from "./pages/CorrectScore.jsx";
 import Operator from "./pages/Operator.jsx";
 import AdminDirectory from "./pages/AdminDirectory.jsx";
+import { AdminReports, AdminReportDetail } from "./pages/AdminReports.jsx";
 
 // loading138b.md: the app-wide Loading overlay already covers this whole
 // window (it's the same auth loading flag), so there's nothing useful to
@@ -309,6 +310,22 @@ export default function App() {
           element={
             <AdminRoute>
               <AdminDirectory />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="/admin/reports"
+          element={
+            <AdminRoute>
+              <AdminReports />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="/admin/reports/:playerId"
+          element={
+            <AdminRoute>
+              <AdminReportDetail />
             </AdminRoute>
           }
         />

@@ -71,6 +71,13 @@ class User(Base):
     # without an empty table. They are kept out of every place real players
     # discover each other; null means a real person. See routers/ops.py.
     is_demo = Column(Boolean, nullable=True)
+    # Safety. A suspended account can sign in and read, but cannot invite,
+    # join or report a score; a banned one cannot sign in at all. needs_review
+    # is raised automatically once three different people have reported the
+    # same player, and is what puts them at the top of the admin's list.
+    suspended_until = Column(DateTime, nullable=True)
+    banned_at = Column(DateTime, nullable=True)
+    needs_review = Column(Boolean, nullable=True)
     area = Column(String, nullable=True)
     travel_radius_km = Column(Float, nullable=True)
     # "he" (the default) or "en" — set from the app when the reader switches.
@@ -358,6 +365,9 @@ class Match(Base):
     # the open-matches screen. Separate from the automatic sweeps' counters so
     # one can't rate-limit the other.
     manual_reminded_at = Column(DateTime, nullable=True)
+    # A score somebody has reported as faked. The match keeps its result, but
+    # it is held out of the table until an admin decides.
+    under_review = Column(Boolean, nullable=True)
     void_reason = Column(String, nullable=True)
 
     @property
@@ -722,6 +732,64 @@ class LeagueInviteLink(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     league = relationship("League")
+
+
+# The five things a player can be reported for, and where a report ends up.
+# Plain strings rather than Enum columns: these are read by the admin screen
+# and written by one endpoint, and a new Postgres type buys nothing.
+REPORT_REASONS = ("no_show", "abusive", "fake_score", "fake_profile", "other")
+REPORT_STATUSES = ("open", "dismissed", "warned", "suspended", "banned")
+
+
+class Report(Base):
+    """One person telling us about another.
+
+    The reported player is never told who reported them — nothing in the app
+    reads reporter_id except the admin screen — and the row outlives its
+    answer, because the question "has this happened before" is most of what
+    the next report is judged against.
+    """
+
+    __tablename__ = "reports"
+
+    id = Column(Integer, primary_key=True, index=True)
+    reporter_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    reported_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    reason = Column(String, nullable=False)
+    details = Column(Text, nullable=True)
+    # The match it is about, when it is about one. A faked score is the case
+    # that needs it: the result itself is what has to be put right.
+    match_id = Column(Integer, ForeignKey("matches.id"), nullable=True, index=True)
+    status = Column(String, nullable=False, default="open", index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    resolved_at = Column(DateTime, nullable=True)
+    resolved_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    admin_note = Column(Text, nullable=True)
+
+    reporter = relationship("User", foreign_keys=[reporter_id])
+    reported = relationship("User", foreign_keys=[reported_id])
+    match = relationship("Match")
+
+
+class Block(Base):
+    """One player has decided they do not want to meet another.
+
+    It works in both directions whichever of them pressed the button: the
+    point of a block is that the two stop crossing paths, not that one of them
+    gets a one-way mirror. League matches that already exist are left alone —
+    removing them would break the table for six other people.
+    """
+
+    __tablename__ = "blocks"
+    __table_args__ = (UniqueConstraint("blocker_id", "blocked_id", name="uq_block_pair"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    blocker_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    blocked_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    blocker = relationship("User", foreign_keys=[blocker_id])
+    blocked = relationship("User", foreign_keys=[blocked_id])
 
 
 class LeagueInvite(Base):

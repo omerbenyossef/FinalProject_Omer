@@ -27,6 +27,7 @@ from .routers import (
     schedule,
     sports,
     venues,
+    safety,
 )
 
 Base.metadata.create_all(bind=engine)
@@ -447,6 +448,7 @@ app.include_router(venues.router)
 app.include_router(notifications.router)
 app.include_router(activity.router)
 app.include_router(cities.router)
+app.include_router(safety.router)
 
 
 @app.get("/health")

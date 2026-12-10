@@ -8,8 +8,10 @@ import { getExistingSubscription, isPushSupported, subscribeToPush, unsubscribeF
 import Toggle from "../Toggle.jsx";
 import RatingQuestionnaire from "../RatingQuestionnaire.jsx";
 import PhotoPicker from "../PhotoPicker.jsx";
+import Avatar from "../Avatar.jsx";
 import {
   BellIcon,
+  BlockIcon,
   CalendarIcon,
   ChatIcon,
   ChevronIcon,
@@ -113,6 +115,22 @@ export default function Settings() {
   const [searchParams] = useSearchParams();
   const [editing, setEditing] = useState(searchParams.get("edit") === "1");
   const [settingPassword, setSettingPassword] = useState(false);
+  // Who this player has blocked, and the one way back from it.
+  const [blocked, setBlocked] = useState([]);
+  const [showBlocked, setShowBlocked] = useState(false);
+
+  useEffect(() => {
+    api.listBlocks().then(setBlocked).catch(() => setBlocked([]));
+  }, []);
+
+  async function unblock(userId) {
+    try {
+      await api.unblockPlayer(userId);
+      setBlocked((rows) => rows.filter((r) => r.user.id !== userId));
+    } catch {
+      /* the row stays; trying again is the retry */
+    }
+  }
   const [loggingOut, setLoggingOut] = useState(false);
 
   function reloadRatings() {
@@ -251,6 +269,41 @@ export default function Settings() {
           onClick={() => setSettingPassword((v) => !v)}
         />
         {settingPassword && <PasswordSection />}
+        <Row
+          icon={<BlockIcon />}
+          title={t("שחקנים חסומים")}
+          sub={
+            blocked.length === 0
+              ? t("אין")
+              : blocked.length === 1
+                ? t("שחקן אחד")
+                : t("{n} שחקנים", { n: blocked.length })
+          }
+          onClick={() => setShowBlocked((v) => !v)}
+        />
+        {showBlocked && (
+          <div className="st-blocked">
+            {blocked.length === 0 ? (
+              <p className="st-blocked-empty">{t("לא חסמת אף אחד.")}</p>
+            ) : (
+              blocked.map((row) => (
+                <div className="st-blocked-row" key={row.user.id}>
+                  <Avatar name={row.user.name} photoUrl={row.user.photo_url} size={30} />
+                  <span className="st-blocked-name">
+                    <bdi>{row.user.name}</bdi>
+                  </span>
+                  <button
+                    type="button"
+                    className="st-unblock"
+                    onClick={() => unblock(row.user.id)}
+                  >
+                    {t("ביטול חסימה")}
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        )}
         <LeaveLeagueRow />
         <Row
           icon={<CloseIcon />}

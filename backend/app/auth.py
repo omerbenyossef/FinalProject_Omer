@@ -89,4 +89,26 @@ def get_current_user(
     user = db.query(models.User).filter(models.User.id == int(user_id)).first()
     if user is None or user.deleted_at is not None:
         raise credentials_exception
+    # A banned account is not a signed-in account. 401 rather than 403 so the
+    # app clears the token and shows the sign-in screen, where the message
+    # belongs — every other screen would be a half-working app.
+    if user.banned_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="החשבון הזה נחסם.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return user
+
+
+def require_active(user: models.User) -> None:
+    """For the actions a suspended player may not take: inviting somebody,
+    joining something, reporting a score. Reading is still allowed — a pause
+    is not a door locked from the inside."""
+    if user.suspended_until and user.suspended_until > datetime.utcnow():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="החשבון שלך מושהה עד {date}.".format(
+                date=user.suspended_until.strftime("%d.%m")
+            ),
+        )

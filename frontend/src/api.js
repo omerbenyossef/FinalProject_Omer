@@ -167,6 +167,17 @@ export const api = {
     }),
   declineLeagueInvitation: (inviteId) =>
     request(`/leagues/invitations/${inviteId}/decline`, { method: "POST" }),
+  // Safety: report and block.
+  reportPlayer: (payload) => request(`/reports`, { method: "POST", body: payload }),
+  listBlocks: () => request(`/blocks`),
+  blockPlayer: (userId) => request(`/blocks`, { method: "POST", body: { user_id: userId } }),
+  unblockPlayer: (userId) => request(`/blocks/${userId}`, { method: "DELETE" }),
+  adminReports: (status = "open") => request(`/ops/reports?status=${status}`),
+  adminReportDetail: (playerId) => request(`/ops/reports/${playerId}`),
+  adminReportAction: (playerId, action, note) =>
+    request(`/ops/reports/${playerId}/action`, { method: "POST", body: { action, note } }),
+  adminRemoveScore: (reportId) =>
+    request(`/ops/reports/${reportId}/remove-score`, { method: "POST" }),
   deleteLeague: (id) => request(`/leagues/${id}`, { method: "DELETE" }),
   updateLeagueRules: (id, data) => request(`/leagues/${id}/rules`, { method: "PATCH", body: data }),
   // pairId: a doubles league is entered by the pair, so it is the pair's

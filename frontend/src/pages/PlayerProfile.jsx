@@ -5,10 +5,16 @@ import { useAuth } from "../AuthContext.jsx";
 import { useSport } from "../SportContext.jsx";
 import { useLanguage } from "../LanguageContext.jsx";
 import Avatar from "../Avatar.jsx";
-import { ChevronIcon } from "../Icons.jsx";
+import { ChevronIcon, DotsIcon } from "../Icons.jsx";
 import { SkeletonBar } from "../Skeleton.jsx";
 import { tintColor } from "../tint.js";
 import { monthName } from "../matchUtils.js";
+import {
+  SafetyMenu,
+  ReportSheet,
+  BlockConfirm,
+  Toast,
+} from "../SafetySheets.jsx";
 
 /* 220b — somebody else's page.
 
@@ -47,6 +53,25 @@ export default function PlayerProfile() {
   const [profile, setProfile] = useState(null);
   const [h2h, setH2h] = useState(null);
   const [error, setError] = useState("");
+  // null | "menu" | "report" | "block"
+  const [sheet, setSheet] = useState(null);
+  const [toast, setToast] = useState("");
+
+  function flash(text) {
+    setToast(text);
+    setTimeout(() => setToast(""), 2600);
+  }
+
+  async function unblock() {
+    setSheet(null);
+    try {
+      await api.unblockPlayer(numericPlayerId);
+      const fresh = await api.playerProfile(numericPlayerId, selectedSportId);
+      setProfile(fresh);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   const numericPlayerId = Number(playerId);
   const isSelf = user && numericPlayerId === user.id;
@@ -85,6 +110,17 @@ export default function PlayerProfile() {
       >
         <ChevronIcon aria-hidden="true" />
       </button>
+      {/* Never on my own page: there is nothing here to report myself for. */}
+      {profile && profile.id !== user?.id && (
+        <button
+          type="button"
+          className="pv-more"
+          onClick={() => setSheet("menu")}
+          aria-label={t("עוד")}
+        >
+          <DotsIcon aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 
@@ -121,6 +157,64 @@ export default function PlayerProfile() {
     { value: record, label: t("מאזן") },
     { value: streak, label: t("רצף"), words: true },
   ];
+
+  // Blocked either way: a name, and a sentence saying why there is nothing
+  // else. Showing the stat strip full of dashes would be worse than empty.
+  if (profile.unavailable) {
+    return (
+      <div className="pv">
+        {back}
+        <header className="pv-head">
+          <Avatar
+            name={profile.name}
+            photoUrl={null}
+            size={60}
+            background="rgba(148,163,184,.14)"
+            color="#8b93a6"
+            fontSize={24}
+          />
+          <div className="pv-id">
+            <h1 className="pv-name" dir="auto">
+              {profile.name}
+            </h1>
+            <span className="pv-sub">{t("השחקן הזה לא זמין")}</span>
+          </div>
+        </header>
+
+        {profile.i_blocked && (
+          <p className="pv-blocked">
+            {t("חסמת את")} <bdi>{first}</bdi>
+            {" · "}
+            <button type="button" className="pv-unblock" onClick={unblock}>
+              {t("ביטול חסימה")}
+            </button>
+          </p>
+        )}
+
+        {sheet === "menu" && (
+          <SafetyMenu
+            player={profile}
+            iBlocked={!!profile.i_blocked}
+            onClose={() => setSheet(null)}
+            onReport={() => setSheet("report")}
+            onBlock={() => setSheet("block")}
+            onUnblock={unblock}
+          />
+        )}
+        {sheet === "report" && (
+          <ReportSheet
+            player={profile}
+            onClose={() => setSheet(null)}
+            onSent={() => {
+              setSheet(null);
+              flash(t("תודה. נבדוק את זה."));
+            }}
+          />
+        )}
+        {toast && <Toast text={toast} />}
+      </div>
+    );
+  }
 
   return (
     <div className="pv">
@@ -259,6 +353,39 @@ export default function PlayerProfile() {
       >
         {t("הזמן למשחק ידידותי")}
       </button>
+
+      {sheet === "menu" && (
+        <SafetyMenu
+          player={profile}
+          iBlocked={!!profile.i_blocked}
+          onClose={() => setSheet(null)}
+          onReport={() => setSheet("report")}
+          onBlock={() => setSheet("block")}
+          onUnblock={unblock}
+        />
+      )}
+      {sheet === "report" && (
+        <ReportSheet
+          player={profile}
+          onClose={() => setSheet(null)}
+          onSent={() => {
+            setSheet(null);
+            flash(t("תודה. נבדוק את זה."));
+          }}
+        />
+      )}
+      {sheet === "block" && (
+        <BlockConfirm
+          player={profile}
+          onClose={() => setSheet(null)}
+          onBlocked={() => {
+            setSheet(null);
+            flash(t("{name} נחסם", { name: first }));
+            navigate(-1);
+          }}
+        />
+      )}
+      {toast && <Toast text={toast} />}
     </div>
   );
 }

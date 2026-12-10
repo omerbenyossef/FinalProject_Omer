@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from .. import models, schemas
 from ..auth import get_current_user
+from ..safety import blocked_ids
 from ..database import get_db
 from ..rating_utils import get_rating
 
@@ -172,6 +173,15 @@ def feed(
     if not reach:
         return []
     query = query.filter(or_(*reach))
+    # Somebody's result is not news to the person who blocked them.
+    hidden = blocked_ids(db, current_user.id)
+    if hidden:
+        query = query.filter(
+            or_(
+                models.ActivityEvent.actor_user_id.is_(None),
+                models.ActivityEvent.actor_user_id.notin_(hidden),
+            )
+        )
 
     # Read more rows than the screen shows: the joins of the week collapse
     # into one row, so the ones that fall away have to be replaced by older

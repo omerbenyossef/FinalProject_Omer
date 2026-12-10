@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from .. import models, schemas
 from ..auth import get_current_user
+from ..safety import blocked_ids, is_blocked, i_blocked
 from ..database import get_db
 from ..match_sides import my_side_is_first
 from .activity import _near_level
@@ -162,6 +163,7 @@ def players_near_me(
     shows nobody would make both look broken."""
     near = _near_level(db, current_user, sport_id)
     near.discard(current_user.id)
+    near -= blocked_ids(db, current_user.id)
     if not near:
         return schemas.PlayersNearMeOut(count=0, area=current_user.area, people=[])
     people = (
@@ -305,6 +307,22 @@ def get_player_profile(
     player = db.query(models.User).filter(models.User.id == player_id).first()
     if not player:
         raise HTTPException(status_code=404, detail="Player not found")
+    # A block is not a 404 — the page exists, it just has nothing on it. A
+    # missing page would be the app saying the account is gone, which is both
+    # untrue and a different thing from "we two don't meet".
+    if is_blocked(db, current_user.id, player_id):
+        return schemas.PlayerProfileOut(
+            id=player.id,
+            name=player.name,
+            joined_at=player.created_at,
+            league_count=0,
+            total_players=0,
+            wins=0,
+            losses=0,
+            streak=0,
+            unavailable=True,
+            i_blocked=i_blocked(db, current_user.id, player_id),
+        )
     _auto_confirm_overdue(db)
 
     entries, rating_by_user, record = _ntrp_ranked_entries(db, sport_id)

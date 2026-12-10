@@ -16,7 +16,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from .. import activity, models, schemas
-from ..auth import get_current_user
+from ..auth import get_current_user, require_active
+from ..safety import blocked_ids
 from ..database import get_db
 from ..push_utils import notify_user
 from ..rating_utils import get_rating
@@ -56,6 +57,8 @@ def _blocked_reason(db: Session, game: models.OpenGame, user: models.User) -> st
     still listed either way: a reason on the row beats an empty screen."""
     if user.id in game.player_ids:
         return None
+    if set(game.player_ids) & blocked_ids(db, user.id):
+        return "אי אפשר להצטרף לאירוע הזה"
     if game.is_doubles and not _active_pair(db, user.id, game.sport_id):
         return "צריך צמד כדי להצטרף"
     if game.is_full:
@@ -227,6 +230,12 @@ def list_open_games(
             models.Venue.city_id == city_id
         )
     games = query.order_by(models.OpenGame.starts_at).all()
+    # A game with somebody either of us blocked in it does not appear at all.
+    # Saying "you cannot join this one" would be the row telling them who is
+    # in it, which is the whole thing a block is for.
+    hidden = blocked_ids(db, current_user.id)
+    if hidden:
+        games = [g for g in games if not (set(g.player_ids) & hidden)]
     return [_out(db, g, current_user) for g in games]
 
 
@@ -236,6 +245,7 @@ def open_game(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    require_active(current_user)
     sport = db.query(models.Sport).filter(models.Sport.id == payload.sport_id).first()
     if not sport:
         raise HTTPException(status_code=404, detail="ענף לא נמצא")
@@ -349,6 +359,7 @@ def join(
     # Without it both pass the "not full" check and the game ends up with
     # three people in two seats. SQLite ignores FOR UPDATE and serializes
     # writes anyway; Postgres, where this actually races, honours it.
+    require_active(current_user)
     db.query(models.OpenGame).filter(models.OpenGame.id == game_id).with_for_update().first()
     game = _loaded(db).filter(models.OpenGame.id == game_id).first()
     if not game or game.status != models.OpenGameStatus.open:

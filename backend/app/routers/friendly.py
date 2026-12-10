@@ -6,7 +6,8 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
-from ..auth import get_current_user
+from ..auth import get_current_user, require_active
+from ..safety import blocked_ids, is_blocked
 from ..database import get_db
 from ..match_sides import mine as match_mine
 from ..push_utils import notify_match_others, notify_user, resolve_match_notifications
@@ -121,8 +122,12 @@ def search_players(
             .all()
         )
 
+    # Somebody either of us has blocked is not a person to invite.
+    hidden = blocked_ids(db, current_user.id)
     results = []
     for u in candidates:
+        if u.id in hidden:
+            continue
         wins, losses, shared, last_played = _played_stats(db, current_user.id, u.id, sport_id)
         rating = get_rating(db, u.id, sport_id)
         results.append(
@@ -166,8 +171,11 @@ def create_friendly_invite(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    require_active(current_user)
     if invite_in.opponent_id == current_user.id:
         raise HTTPException(status_code=400, detail="You cannot invite yourself")
+    if is_blocked(db, current_user.id, invite_in.opponent_id):
+        raise HTTPException(status_code=403, detail="אי אפשר להזמין את השחקן הזה")
     opponent = db.query(models.User).filter(models.User.id == invite_in.opponent_id).first()
     if not opponent:
         raise HTTPException(status_code=404, detail="Player not found")

@@ -299,3 +299,31 @@ export function SettingsIcon(props) {
     </svg>
   );
 }
+
+export function DotsIcon(props) {
+  return (
+    <svg {...common} {...props}>
+      <circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function FlagIcon(props) {
+  return (
+    <svg {...common} {...props}>
+      <path d="M6 21V4" />
+      <path d="M6 4.5h10.5l-2 3.5 2 3.5H6" />
+    </svg>
+  );
+}
+
+export function BlockIcon(props) {
+  return (
+    <svg {...common} {...props}>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M6.4 6.4l11.2 11.2" />
+    </svg>
+  );
+}

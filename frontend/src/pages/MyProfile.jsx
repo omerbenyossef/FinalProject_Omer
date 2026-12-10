@@ -4,7 +4,7 @@ import { api, mediaUrl } from "../api";
 import { useAuth } from "../AuthContext.jsx";
 import { useSport } from "../SportContext.jsx";
 import { useLanguage } from "../LanguageContext.jsx";
-import { ChevronIcon, CloseIcon, SettingsIcon, TwoPeopleIcon } from "../Icons.jsx";
+import { ChevronIcon, CloseIcon, FlagIcon, SettingsIcon, TwoPeopleIcon } from "../Icons.jsx";
 import { monthName } from "../matchUtils.js";
 
 // The streak is the run of same-result matches at the top of the history.
@@ -60,6 +60,17 @@ export default function MyProfile() {
   const [rankings, setRankings] = useState(null);
   const [stats, setStats] = useState(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  // Admins only: how many reports are waiting. A dot, because the number is
+  // on the row under it and a badge would be the same fact twice.
+  const [openReports, setOpenReports] = useState(0);
+
+  useEffect(() => {
+    if (!user?.is_admin) return;
+    api
+      .adminReports("open")
+      .then((data) => setOpenReports(data.open_count || 0))
+      .catch(() => setOpenReports(0));
+  }, [user?.is_admin]);
 
   useEffect(() => {
     api.myLeagues().then(setLeagues).catch(() => setLeagues([]));
@@ -195,6 +206,26 @@ export default function MyProfile() {
       </div>
 
       <div className="pf-list">
+        {user?.is_admin && (
+          <Link to="/admin/reports" className="pf-row">
+            <span className="pf-row-icon is-filled" aria-hidden="true">
+              <FlagIcon />
+            </span>
+            <span className="pf-row-body">
+              <span className="pf-row-title">
+                {t("דיווחים")}
+                {openReports > 0 && <span className="pf-row-dot" aria-hidden="true" />}
+              </span>
+              <span className="pf-row-sub">
+                {openReports === 0
+                  ? t("אין דיווחים פתוחים")
+                  : t("{n} פתוחים", { n: openReports })}
+              </span>
+            </span>
+            <ChevronIcon className="pf-row-chev" aria-hidden="true" />
+          </Link>
+        )}
+
         {user?.is_admin && (
           <Link to="/admin" className="pf-row">
             <span className="pf-row-icon is-filled" aria-hidden="true">

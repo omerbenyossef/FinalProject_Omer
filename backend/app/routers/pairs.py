@@ -14,7 +14,8 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
 from .. import models, schemas
-from ..auth import get_current_user
+from ..auth import get_current_user, require_active
+from ..safety import blocked_ids, is_blocked
 from ..database import get_db
 from ..push_utils import notify_user
 from ..rating_utils import get_rating, round_to_half, seed_pair_level
@@ -199,9 +200,10 @@ def candidates(
         .all()
     }
 
+    hidden = blocked_ids(db, current_user.id)
     out: list[schemas.PairCandidateOut] = []
     for person in people:
-        if person.id in taken:
+        if person.id in taken or person.id in hidden:
             continue
         rating = ratings.get(person.id)
         # Somebody who plays tennis here but has never answered the padel
@@ -273,8 +275,11 @@ def propose_pair(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    require_active(current_user)
     if payload.partner_id == current_user.id:
         raise HTTPException(status_code=400, detail="אי אפשר להיות צמד עם עצמך")
+    if is_blocked(db, current_user.id, payload.partner_id):
+        raise HTTPException(status_code=403, detail="אי אפשר להזמין את השחקן הזה")
 
     partner = (
         db.query(models.User)
