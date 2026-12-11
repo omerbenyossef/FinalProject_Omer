@@ -2081,6 +2081,8 @@ const PAIRS = [
   ["אדם אחד", "1 person"],
   ["מתן אזהרה", "Warn"],
   ["חסימת החשבון", "Ban"],
+  ["תוצאה סופית", "Final score"],
+  ["המשחק", "The match"],
 ];
 
 const heToEn = {};

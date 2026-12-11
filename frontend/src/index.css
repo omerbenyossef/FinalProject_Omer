@@ -11879,3 +11879,12 @@ button.lmx-mine { cursor: pointer; }
   display: inline-block; width: 7px; height: 7px; margin-inline-start: 6px;
   border-radius: 50%; background: #ff7a6b; vertical-align: middle;
 }
+
+/* A match whose score is settled: the result, and nothing to press on it. */
+.sched-final {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  margin-bottom: 16px; padding: 16px; border-radius: 16px;
+  background: #161b22; box-shadow: inset 0 0 0 1px rgba(148, 163, 184, .08);
+}
+.sched-final-label { font: 600 12px "IBM Plex Sans", var(--sans); color: #8b93a6; }
+.sched-final-score { font: 700 26px/1 "IBM Plex Sans", var(--sans); color: #eef1f7; }

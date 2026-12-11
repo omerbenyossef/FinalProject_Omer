@@ -84,6 +84,11 @@ export default function MatchSchedule() {
   if (detail.result_status === "pending_you") {
     return <Navigate to={`/matches/${matchId}/confirm`} replace />;
   }
+  // A settled result is a record, not a form. This screen's main action is
+  // "report the result", and the server refuses a second one — by then the
+  // opponent has confirmed it, or the 72 hours have run out — so a confirmed
+  // match reads as the arrangement it was, with its score on it.
+  const resultFinal = detail.result_status === "final";
 
   async function handleConfirm(overrideConflictWarning = false) {
     setBusy(true);
@@ -508,7 +513,7 @@ export default function MatchSchedule() {
   return (
     <div className="sched-page">
       <MatchNav
-        label={t(duePassed ? "דיווח התוצאה" : "המשחק קבוע")}
+        label={t(resultFinal ? "המשחק" : duePassed ? "דיווח התוצאה" : "המשחק קבוע")}
         matchId={matchId}
         unread={detail.unread_messages}
         t={t}
@@ -540,7 +545,9 @@ export default function MatchSchedule() {
         </div>
         {placeName && <div className="sched-hero-court">{placeName}</div>}
         <div className="sched-hero-meta" dir="ltr">
-          {duePassed
+          {resultFinal
+            ? t("שוחק")
+            : duePassed
             ? "השעה עברה"
             : daysUntilMatch != null && `${t("בעוד")} ${daysUntilMatch} ${daysWord(daysUntilMatch, t)}`}
           {!duePassed && daysUntilRoundEnd !== null && ` · ROUND ENDS IN ${daysUntilRoundEnd}`}
@@ -581,7 +588,23 @@ export default function MatchSchedule() {
         />
       ) : (
         <div className="sched-bottom">
-          {duePassed ? (
+          {resultFinal ? (
+            /* Settled. The score is the whole screen now; the only thing
+               still open is the conversation. */
+            <>
+              <div className="sched-final" dir="ltr">
+                <span className="sched-final-label">{t("תוצאה סופית")}</span>
+                <span className="sched-final-score">{formatSets(detail.reported_sets)}</span>
+              </div>
+              <button
+                type="button"
+                className="sched-send"
+                onClick={() => navigate(`/matches/${matchId}/chat`)}
+              >
+                {t("צ'אט")}
+              </button>
+            </>
+          ) : duePassed ? (
             <>
               <button type="button" className="sched-send" disabled={busy} onClick={() => setReporting(true)}>
                 {t("דווח תוצאה")}

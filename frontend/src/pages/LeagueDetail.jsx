@@ -798,7 +798,6 @@ export default function LeagueDetail() {
                           userId={user?.id}
                           busy={busy}
                           isReporting={false}
-                          onEditScore={(sets) => handleReportScore(match.id, sets)}
                           onNeedsConfirm={() => navigate(`/matches/${match.id}/confirm`)}
                           maxSets={league.best_of}
                         />
@@ -1050,7 +1049,6 @@ function MyMatchBlock({
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [reporting, setReporting] = useState(false);
-  const [editing, setEditing] = useState(false);
 
   const sides = matchSides(match, userId);
   const iAmPlayer1 = sides.iAmSide1;
@@ -1065,26 +1063,20 @@ function MyMatchBlock({
     match.status === "pending_confirmation" &&
     (inCorrectionRound ? match.reported_by === userId : match.reported_by !== userId);
 
-  if (reporting || editing) {
+  if (reporting) {
     return (
       <div className="mm-block">
         <SetScoreForm
           player1Name={matchSides(match, userId).side1Label}
           player2Name={matchSides(match, userId).side2Label}
-          initialSets={editing ? match.sets : undefined}
           onSubmit={(sets) => {
             onReport(sets);
             setReporting(false);
-            setEditing(false);
           }}
-          onCancel={() => {
-            setReporting(false);
-            setEditing(false);
-          }}
-          onCancelMatch={reporting ? onCancelMatch : undefined}
+          onCancel={() => setReporting(false)}
+          onCancelMatch={onCancelMatch}
           busy={busy}
           maxSets={maxSets}
-          submitLabel={editing ? "עדכן תוצאה" : undefined}
         />
       </div>
     );
@@ -1156,12 +1148,14 @@ function MyMatchBlock({
       </button>
     );
   } else if (match.status === "completed") {
-    // Played: the score is the point of the card, so it takes the right side
-    // and the card itself is what you press to correct it.
+    // Played: the score is the point of the card, and the card is not a way
+    // back into it. Once a result is confirmed — by the opponent or by the
+    // 72 hours running out — the server refuses to take another one, so
+    // offering the form here only ever ended in an error. A score that is
+    // genuinely wrong is reported, and an admin clears it.
     plain = true;
     label = `${t("המשחק שלך")} · ${t("שוחק").toLowerCase()}`;
     sub = playedLine;
-    onCard = () => setEditing(true);
     result = (
       <span className="lmx-result">
         <span className={`lmx-chip${iWon ? "" : " lmx-chip--lost"}`}>
@@ -1320,11 +1314,9 @@ function FixtureRow({
   onSubmitScore,
   onCancelForm,
   onCancelMatch,
-  onEditScore,
   onNeedsConfirm,
   maxSets,
 }) {
-  const [editing, setEditing] = useState(false);
   const { t } = useLanguage();
   const navigate = useNavigate();
 
@@ -1360,7 +1352,9 @@ function FixtureRow({
   // The opponent's name can only be a nested <Link> when the row itself
   // renders as a plain <div> — the iNeedToConfirm/completed-mine cases wrap
   // mainRow in a <button>, where a nested link isn't valid.
-  const canLinkOpponent = !(iNeedToConfirm || (isCompleted && mine));
+  // The row is only a button when it still asks something of the reader; a
+  // played match is a plain row, so the opponent's name can be a link again.
+  const canLinkOpponent = !iNeedToConfirm;
   const leftLinkable = !mine && !!left.one;
   const rightLinkable = (mine ? canLinkOpponent : true) && !!right.one;
   const leftIsPlayer1 = left === viewOne;
@@ -1381,26 +1375,6 @@ function FixtureRow({
   const theirDisputeSets = isDisputed
     ? orientLeft(userId === match.reported_by ? match.corrected_sets : match.sets)
     : null;
-  if (editing) {
-    return (
-      <div className="fx-row is-mine">
-        <SetScoreForm
-          player1Name={matchSides(match, userId).side1Label}
-          player2Name={matchSides(match, userId).side2Label}
-          initialSets={match.sets}
-          onSubmit={(sets) => {
-            onEditScore(sets);
-            setEditing(false);
-          }}
-          onCancel={() => setEditing(false)}
-          busy={busy}
-          maxSets={maxSets}
-          submitLabel="עדכן תוצאה"
-        />
-      </div>
-    );
-  }
-
   const mainRow = (
     <div className="fx-main">
       <span className="fx-name start">
@@ -1474,14 +1448,6 @@ function FixtureRow({
   if (iNeedToConfirm) {
     return (
       <button type="button" className={rowClass} onClick={onNeedsConfirm}>
-        {mainRow}
-      </button>
-    );
-  }
-
-  if (isCompleted && mine && !correctionAcceptedFinal) {
-    return (
-      <button type="button" className={rowClass} onClick={() => setEditing(true)}>
         {mainRow}
       </button>
     );
