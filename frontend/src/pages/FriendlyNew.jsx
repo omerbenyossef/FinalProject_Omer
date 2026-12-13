@@ -13,7 +13,7 @@ import { ChevronIcon, PlusIcon, SearchIcon } from "../Icons.jsx";
 // found a stranger wearing it and invited them thinking it was themselves.
 // Level and area differ between people; the record only matters once you
 // have actually played them.
-function playedSub(p, t) {
+function playedSub(p, t, language) {
   const bits = [];
   if (p.level != null) {
     bits.push(
@@ -23,7 +23,8 @@ function playedSub(p, t) {
       </span>
     );
   }
-  if (p.area) bits.push(p.area);
+  const area = (language === "en" ? p.area_en : p.area) || p.area;
+  if (area) bits.push(area);
   if (p.wins > 0 || p.losses > 0) {
     bits.push(
       <span className="mono-num" key="record" dir="ltr">
@@ -49,7 +50,7 @@ function isNamesake(p, user) {
 export default function FriendlyNew() {
   const { selectedSportId } = useSport();
   const { user } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const presetOpponent = location.state?.presetOpponent ?? null;
@@ -186,7 +187,7 @@ export default function FriendlyNew() {
                       </span>
                     </div>
                     <div className="friendly-player-sub" dir="ltr">
-                      {playedSub(p, t)}
+                      {playedSub(p, t, language)}
                     </div>
                     {/* You are never in your own search results, so a row
                         carrying your name is somebody else — and it used to

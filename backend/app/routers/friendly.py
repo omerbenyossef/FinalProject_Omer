@@ -147,6 +147,7 @@ def search_players(
                 level=rating.level if rating else None,
                 provisional=bool(rating.provisional) if rating else False,
                 area=u.area,
+                area_en=u.area_en,
             )
         )
     if not query:

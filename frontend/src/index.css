@@ -11888,3 +11888,35 @@ button.lmx-mine { cursor: pointer; }
 }
 .sched-final-label { font: 600 12px "IBM Plex Sans", var(--sans); color: #8b93a6; }
 .sched-final-score { font: 700 26px/1 "IBM Plex Sans", var(--sans); color: #eef1f7; }
+
+/* The area, picked off the cities list. */
+.st-cityrow { display: block; }
+.st-cityrow-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; border: 0; background: none; padding: 0; cursor: pointer; text-align: start;
+}
+.st-citypick { margin-top: 10px; }
+.st-citysearch {
+  width: 100%; height: 38px; border: 0; border-radius: 19px; padding: 0 14px;
+  background: rgba(148, 163, 184, .08); color: #eef1f7;
+  font: 500 14px "IBM Plex Sans", var(--sans);
+}
+.st-citysearch::placeholder { color: #6f7787; }
+.st-citysearch:focus { outline: none; box-shadow: inset 0 0 0 1px rgba(148, 163, 184, .25); }
+.st-citylist {
+  margin-top: 8px; max-height: 210px; overflow-y: auto;
+  display: flex; flex-wrap: wrap; gap: 6px;
+}
+.st-cityopt {
+  border: 0; border-radius: 16px; padding: 7px 13px; cursor: pointer;
+  background: rgba(148, 163, 184, .10); color: #c9cfdb;
+  font: 600 13px "IBM Plex Sans", var(--sans);
+}
+.st-cityopt.on {
+  background: rgba(var(--court-rgb, 198, 242, 78), .16); color: var(--court, #c6f24e);
+}
+.st-cityopt:disabled { opacity: .5; cursor: default; }
+.st-cityclear {
+  margin-top: 10px; border: 0; background: none; padding: 0; cursor: pointer;
+  font: 600 13px "IBM Plex Sans", var(--sans); color: #8b93a6;
+}

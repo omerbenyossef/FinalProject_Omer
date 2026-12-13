@@ -21,7 +21,10 @@ function levelLabel(level, provisional, t) {
 }
 
 export default function Partners() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  // The city's own name in the language being read.
+  const areaLabel = (person) =>
+    (language === "en" ? person?.area_en : person?.area) || person?.area || "";
   const navigate = useNavigate();
   const { selectedSportId, sports } = useSport();
   const { activePairs, pendingPairs, loading, reload } = usePairs();
@@ -249,10 +252,13 @@ export default function Partners() {
                 <div className="prt-row-name">{c.user.name}</div>
                 <div className="prt-row-meta" dir={c.rated ? "ltr" : "auto"}>
                   {c.rated
-                    ? [levelLabel(c.level, c.provisional, t), c.user.area]
+                    ? [levelLabel(c.level, c.provisional, t), areaLabel(c.user)]
                         .filter(Boolean)
                         .join(" · ")
-                    : [t("עוד לא דירג/ה {sport}", { sport: t(sportName || "פאדל") }), c.user.area]
+                    : [
+                        t("עוד לא דירג/ה {sport}", { sport: t(sportName || "פאדל") }),
+                        areaLabel(c.user),
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                 </div>

@@ -190,6 +190,42 @@ def seed_cities() -> None:
 seed_cities()
 
 
+def backfill_user_cities() -> None:
+    """`area` used to be whatever a player typed, and other players read it.
+    It is a city off the list now; the ones that already named a city are
+    matched to it and normalised. Anything that matched nothing is left
+    alone — it is the player's own text, and the next time they open the
+    area row they pick a city and it is replaced."""
+    db = SessionLocal()
+    try:
+        people = (
+            db.query(models.User)
+            .filter(models.User.city_id.is_(None), models.User.area.isnot(None))
+            .all()
+        )
+        if not people:
+            return
+        by_name = {}
+        for city in db.query(models.City).all():
+            by_name[city.name_he.strip()] = city
+            by_name[city.name_en.strip().lower()] = city
+        changed = 0
+        for person in people:
+            text = (person.area or "").strip()
+            city = by_name.get(text) or by_name.get(text.lower())
+            if city:
+                person.city_id = city.id
+                person.area = city.name_he
+                changed += 1
+        if changed:
+            db.commit()
+    finally:
+        db.close()
+
+
+backfill_user_cities()
+
+
 def clear_public_league_codes() -> None:
     """A public league is joined from the open list, not with a code, but
     get_invite_code used to mint one for any league whose "invite a friend"

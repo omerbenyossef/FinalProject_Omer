@@ -180,9 +180,23 @@ def update_profile(
     data = payload.dict(exclude_unset=True)
     if data.get("language") not in (None, "he", "en"):
         raise HTTPException(status_code=400, detail="שפה לא נתמכת")
-    for field in ("name", "age", "area", "travel_radius_km", "language"):
+    for field in ("name", "age", "travel_radius_km", "language"):
         if field in data:
             setattr(current_user, field, data[field])
+    # The area is a city off the list. `area` is still written, as that city's
+    # Hebrew name, because everything that compares or prints an area reads it
+    # — but nothing outside this branch can put text in it any more.
+    if "city_id" in data:
+        city_id = data["city_id"]
+        if not city_id:
+            current_user.city_id = None
+            current_user.area = None
+        else:
+            city = db.query(models.City).filter(models.City.id == city_id).first()
+            if not city:
+                raise HTTPException(status_code=400, detail="עיר לא נמצאה")
+            current_user.city_id = city.id
+            current_user.area = city.name_he
     # Finishing the intro is a one-way door — a client can say it happened,
     # never that it un-happened, and the first time it says so is the one that
     # counts (a later screen re-sending it shouldn't move the date).

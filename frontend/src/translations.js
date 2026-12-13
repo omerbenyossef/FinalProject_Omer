@@ -2083,6 +2083,9 @@ const PAIRS = [
   ["חסימת החשבון", "Ban"],
   ["תוצאה סופית", "Final score"],
   ["המשחק", "The match"],
+  ["חיפוש עיר", "Search for a city"],
+  ["לא נמצאה עיר", "No city by that name"],
+  ["ניקוי", "Clear"],
 ];
 
 const heToEn = {};

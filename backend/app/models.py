@@ -78,6 +78,11 @@ class User(Base):
     suspended_until = Column(DateTime, nullable=True)
     banned_at = Column(DateTime, nullable=True)
     needs_review = Column(Boolean, nullable=True)
+    # Where this player is, as a row on the cities list rather than whatever
+    # they typed. `area` is kept as that city's Hebrew name so the places that
+    # compare two players' areas, and the lines that print one, keep working
+    # unchanged — the city is the fact, `area` is its label.
+    city_id = Column(Integer, ForeignKey("cities.id"), nullable=True)
     area = Column(String, nullable=True)
     travel_radius_km = Column(Float, nullable=True)
     # "he" (the default) or "en" — set from the app when the reader switches.
@@ -108,6 +113,14 @@ class User(Base):
     # installing the PWA, and whenever iOS evicted the key — players who had
     # been using the app for weeks kept being told how to start.
     intro_seen_at = Column(DateTime, nullable=True)
+
+    city = relationship("City", foreign_keys=[city_id])
+
+    @property
+    def area_en(self) -> str | None:
+        """The same place, in English. Screens that print another player's
+        area need both names, the way an open game's city carries both."""
+        return self.city.name_en if self.city else None
 
     memberships = relationship("LeagueMembership", back_populates="user")
     push_subscriptions = relationship("PushSubscription", back_populates="user")

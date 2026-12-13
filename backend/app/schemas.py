@@ -41,7 +41,10 @@ class UpdateProfileRequest(BaseModel):
     # applies only whatever was actually provided.
     name: Optional[str] = None
     age: Optional[int] = None
-    area: Optional[str] = None
+    # An area is a city off the list now, not free text: "תל אביב", "ת״א" and
+    # "Tel Aviv" were three different places, and a player could type a street
+    # address into a field other players read. 0 clears it.
+    city_id: Optional[int] = None
     travel_radius_km: Optional[float] = None
     # "he" or "en" — which language this player reads the app in, so pushes
     # can be written in it.
@@ -113,7 +116,9 @@ class UserOut(BaseModel):
     # Path to the photo endpoint, or None — never the image itself.
     photo_url: Optional[str] = None
     language: Optional[str] = None
+    city_id: Optional[int] = None
     area: Optional[str] = None
+    area_en: Optional[str] = None
     travel_radius_km: Optional[float] = None
     notify_time_proposals: bool = True
     notify_round_opens: bool = True
@@ -374,6 +379,7 @@ class PairPlayerOut(BaseModel):
     name: str
     photo_url: Optional[str] = None
     area: Optional[str] = None
+    area_en: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -571,6 +577,7 @@ class FriendlyPlayerOut(BaseModel):
     level: Optional[float] = None
     provisional: bool = False
     area: Optional[str] = None
+    area_en: Optional[str] = None
 
 
 class PairOut(BaseModel):
@@ -1546,6 +1553,7 @@ class PlayersNearMeOut(BaseModel):
 
     count: int = 0
     area: Optional[str] = None
+    area_en: Optional[str] = None
     people: list[PairPlayerOut] = []
 
 

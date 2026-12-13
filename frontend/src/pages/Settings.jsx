@@ -154,7 +154,10 @@ export default function Settings() {
     .map((s) => t(s.name));
 
   const since = user?.created_at ? monthAbbrev(user.created_at, t) : null;
-  const subLine = [user?.area, since && t("חבר/ה מאז {month}", { month: since })]
+  // The city's own name in the language being read: the account stores the
+  // Hebrew one, and the English screen should not show it.
+  const areaLabel = (language === "en" ? user?.area_en : user?.area) || user?.area || "";
+  const subLine = [areaLabel, since && t("חבר/ה מאז {month}", { month: since })]
     .filter(Boolean)
     .join(" · ");
 
@@ -192,12 +195,10 @@ export default function Settings() {
             required
             onSave={async (v) => updateUser(await api.updateProfile({ name: v }))}
           />
-          <IdentityRow
-            label={t("אזור")}
-            value={user?.area}
-            placeholder={t("לא הוגדר")}
-            onSave={async (v) => updateUser(await api.updateProfile({ area: v }))}
-          />
+          {/* A city off the list, not free text. The old field accepted
+              anything — including a street address, which other players read
+              on the partner and friendly screens. */}
+          <CityRow user={user} updateUser={updateUser} />
           <IdentityRow
             label={t("רדיוס נסיעה")}
             value={user?.travel_radius_km}
@@ -225,7 +226,7 @@ export default function Settings() {
           highlighted
           icon={<PinIcon />}
           label={t("אזור")}
-          value={user?.area || t("לא הוגדר")}
+          value={areaLabel || t("לא הוגדר")}
           onClick={() => setEditing(true)}
         />
         <Tile
@@ -421,6 +422,94 @@ function PasswordSection() {
 
 // settings114b.md — a row with a label + a value that becomes an editable
 // input in place when tapped, saving automatically on blur (no Save button).
+/* The area, as a city. It is the one identity field other players read, so
+   it is the one that cannot be a text box: a list keeps "תל אביב", "ת״א" and
+   "Tel Aviv" one place, and keeps a street address out of it entirely. */
+function CityRow({ user, updateUser }) {
+  const { t, language } = useLanguage();
+  const [cities, setCities] = useState([]);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api
+      .cities()
+      .then((data) => setCities(data?.cities ?? []))
+      .catch(() => setCities([]));
+  }, []);
+
+  const label = (city) => (language === "en" ? city.name_en : city.name_he);
+  const current =
+    (language === "en" ? user?.area_en : user?.area) || user?.area || t("לא הוגדר");
+
+  const needle = query.trim().toLowerCase();
+  const shown = needle
+    ? cities.filter(
+        (c) => c.name_he.includes(query.trim()) || c.name_en.toLowerCase().includes(needle)
+      )
+    : cities;
+
+  async function choose(cityId) {
+    setBusy(true);
+    try {
+      updateUser(await api.updateProfile({ city_id: cityId }));
+      setOpen(false);
+      setQuery("");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="settings-id-row st-cityrow">
+      <button type="button" className="st-cityrow-head" onClick={() => setOpen((v) => !v)}>
+        <span className="settings-id-label">{t("אזור")}</span>
+        <span className="settings-id-value" dir="auto">
+          {current}
+        </span>
+      </button>
+
+      {open && (
+        <div className="st-citypick">
+          <input
+            className="st-citysearch"
+            type="search"
+            value={query}
+            autoFocus
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("חיפוש עיר")}
+          />
+          <div className="st-citylist">
+            {shown.map((city) => (
+              <button
+                type="button"
+                key={city.id}
+                className={`st-cityopt${user?.city_id === city.id ? " on" : ""}`}
+                disabled={busy}
+                onClick={() => choose(city.id)}
+              >
+                {label(city)}
+              </button>
+            ))}
+            {shown.length === 0 && <p className="st-blocked-empty">{t("לא נמצאה עיר")}</p>}
+          </div>
+          {user?.city_id && (
+            <button
+              type="button"
+              className="st-cityclear"
+              disabled={busy}
+              onClick={() => choose(null)}
+            >
+              {t("ניקוי")}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function IdentityRow({ label, value, placeholder, unit, type = "text", required, onSave }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");

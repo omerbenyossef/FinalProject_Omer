@@ -165,7 +165,9 @@ def players_near_me(
     near.discard(current_user.id)
     near -= blocked_ids(db, current_user.id)
     if not near:
-        return schemas.PlayersNearMeOut(count=0, area=current_user.area, people=[])
+        return schemas.PlayersNearMeOut(
+            count=0, area=current_user.area, area_en=current_user.area_en, people=[]
+        )
     people = (
         db.query(models.User)
         .filter(models.User.id.in_(near))
@@ -176,8 +178,11 @@ def players_near_me(
     return schemas.PlayersNearMeOut(
         count=len(near),
         area=current_user.area,
+        area_en=current_user.area_en,
         people=[
-            schemas.PairPlayerOut(id=u.id, name=u.name, photo_url=u.photo_url, area=u.area)
+            schemas.PairPlayerOut(
+                id=u.id, name=u.name, photo_url=u.photo_url, area=u.area, area_en=u.area_en
+            )
             for u in people
         ],
     )
