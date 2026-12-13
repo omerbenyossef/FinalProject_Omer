@@ -434,6 +434,25 @@ def _delete_user_account(db: Session, user: models.User) -> None:
         models.FriendlyInviteLink.inviter_id == user.id, models.FriendlyInviteLink.used.is_(False)
     ).delete(synchronize_session=False)
 
+    # The name is a snapshot in every notification it ever appeared in, and
+    # those rows belong to other people — "Deleted user" has to replace it
+    # there too, or the account is deleted everywhere except in the one place
+    # anybody still reads. Done before the name is overwritten, obviously.
+    #
+    # Matched on the stored name: there is no actor id on a notification. A
+    # namesake's rows would be caught by this too, which costs them a name on
+    # an old line and leaks nothing.
+    old_name = (user.name or "").strip()
+    if old_name:
+        for row in (
+            db.query(models.Notification).filter(models.Notification.actor_name == old_name).all()
+        ):
+            row.actor_name = "Deleted user"
+            if row.body:
+                row.body = row.body.replace(old_name, "Deleted user")
+            if row.body_en:
+                row.body_en = row.body_en.replace(old_name, "Deleted user")
+
     # Otherwise signing in with the same Google account would walk straight
     # back into the account that was just deleted.
     user.google_sub = None
@@ -443,6 +462,20 @@ def _delete_user_account(db: Session, user: models.User) -> None:
     user.age = None
     user.reset_token = None
     user.reset_token_expires = None
+    # A face outlasting the account it belonged to is the one thing a deletion
+    # must not leave behind — and the photo endpoint asks for no credentials,
+    # so it was served to anybody who guessed the id.
+    user.photo = None
+    user.photo_updated_at = None
+    # Where they are and how far they travel describe the person, and nothing
+    # anyone else keeps needs them.
+    user.city_id = None
+    user.area = None
+    user.travel_radius_km = None
+    user.last_city_id = None
+    user.recent_city_ids = None
+    user.notify_open_games = None
+    user.notify_open_games_city_id = None
     user.deleted_at = datetime.utcnow()
     db.commit()
 
