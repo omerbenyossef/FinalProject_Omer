@@ -108,6 +108,12 @@ class User(Base):
     # carries a player's name.
     photo = Column(Text, nullable=True)
     photo_updated_at = Column(DateTime, nullable=True)
+    # The photo endpoint takes no credentials — a browser's <img> cannot send
+    # one — so the address is the secret instead. Without this the id was the
+    # whole address, and ids run 1, 2, 3: anybody with no account at all could
+    # walk them and collect every face. A new key on every upload, which also
+    # makes it the cache-buster.
+    photo_key = Column(String, nullable=True, index=True)
     # When this player finished the intro screens. It used to live only in the
     # browser's localStorage, so the intro came back on a second device, after
     # installing the PWA, and whenever iOS evicted the key — players who had
@@ -132,8 +138,12 @@ class User(Base):
         photo means a new URL."""
         if not self.photo:
             return None
-        stamp = int(self.photo_updated_at.timestamp()) if self.photo_updated_at else 0
-        return f"/players/{self.id}/photo?v={stamp}"
+        if not self.photo_key:
+            # A photo from before the key existed, until the backfill or the
+            # next upload gives it one.
+            stamp = int(self.photo_updated_at.timestamp()) if self.photo_updated_at else 0
+            return f"/players/{self.id}/photo?v={stamp}"
+        return f"/players/{self.id}/photo?k={self.photo_key}"
 
     @property
     def intro_seen(self) -> bool:

@@ -157,6 +157,7 @@ def google_sign_in(payload: schemas.GoogleSignIn, db: Session = Depends(get_db))
         if photo:
             user.photo = photo
             user.photo_updated_at = datetime.utcnow()
+            user.photo_key = secrets.token_urlsafe(16)
 
     db.commit()
     db.refresh(user)
@@ -467,6 +468,7 @@ def _delete_user_account(db: Session, user: models.User) -> None:
     # so it was served to anybody who guessed the id.
     user.photo = None
     user.photo_updated_at = None
+    user.photo_key = None
     # Where they are and how far they travel describe the person, and nothing
     # anyone else keeps needs them.
     user.city_id = None
@@ -537,6 +539,9 @@ def set_my_photo(
     # something this endpoint could decode.
     current_user.photo = f"data:{media_type};base64," + base64.b64encode(raw).decode()
     current_user.photo_updated_at = datetime.utcnow()
+    # A fresh key per upload: the old address stops working, which is also
+    # what stops a stale copy being served from a cache.
+    current_user.photo_key = secrets.token_urlsafe(16)
     db.commit()
     db.refresh(current_user)
     return current_user
@@ -549,6 +554,7 @@ def delete_my_photo(
 ):
     current_user.photo = None
     current_user.photo_updated_at = None
+    current_user.photo_key = None
     db.commit()
     db.refresh(current_user)
     return current_user

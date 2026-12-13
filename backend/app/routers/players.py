@@ -1,4 +1,5 @@
 import base64
+import secrets
 import binascii
 from typing import Optional
 
@@ -258,12 +259,21 @@ def head_to_head(
 
 
 @router.get("/{player_id}/photo")
-def player_photo(player_id: int, db: Session = Depends(get_db)):
+def player_photo(player_id: int, k: str | None = None, db: Session = Depends(get_db)):
     """The photo on its own, so a player's name and their picture don't have
-    to travel together. Every URL carries the stamp of the photo it points
-    at, so the answer can be cached for as long as the browser likes."""
+    to travel together. The address can be cached for as long as the browser
+    likes, because a new photo gets a new key.
+
+    `k` is what stands in for a credential here: a browser's <img> cannot
+    send an Authorization header, so the address is the secret. Without it
+    the id was the whole address — and ids run 1, 2, 3, so anybody with no
+    account could walk them and collect every face. A photo with no key yet
+    (uploaded before this existed, and not yet backfilled) is still served
+    unguarded rather than vanishing from every screen at once."""
     user = db.query(models.User).filter(models.User.id == player_id).first()
     if not user or not user.photo:
+        raise HTTPException(status_code=404, detail="אין תמונה לשחקן הזה")
+    if user.photo_key and not secrets.compare_digest(k or "", user.photo_key):
         raise HTTPException(status_code=404, detail="אין תמונה לשחקן הזה")
     prefix, _, payload = user.photo.partition(",")
     media_type = prefix[len("data:") : -len(";base64")] or "image/jpeg"

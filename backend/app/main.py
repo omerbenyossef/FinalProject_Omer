@@ -226,6 +226,31 @@ def backfill_user_cities() -> None:
 backfill_user_cities()
 
 
+def backfill_photo_keys() -> None:
+    """Photos uploaded before the key existed are reachable at an address
+    that is just the player's id. One key each, once, and the old address
+    stops working."""
+    import secrets as _secrets
+
+    db = SessionLocal()
+    try:
+        people = (
+            db.query(models.User)
+            .filter(models.User.photo.isnot(None), models.User.photo_key.is_(None))
+            .all()
+        )
+        if not people:
+            return
+        for person in people:
+            person.photo_key = _secrets.token_urlsafe(16)
+        db.commit()
+    finally:
+        db.close()
+
+
+backfill_photo_keys()
+
+
 def clear_public_league_codes() -> None:
     """A public league is joined from the open list, not with a code, but
     get_invite_code used to mint one for any league whose "invite a friend"
