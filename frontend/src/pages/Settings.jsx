@@ -443,11 +443,13 @@ function CityRow({ user, updateUser }) {
   const current =
     (language === "en" ? user?.area_en : user?.area) || user?.area || t("לא הוגדר");
 
-  const needle = query.trim().toLowerCase();
+  // Both names, always, whichever language the reader is in — somebody who
+  // reads the app in English still types "חיפה" half the time. Apostrophes
+  // come off both sides: nobody types the one in "Be'er Sheva".
+  const loose = (text) => String(text || "").toLowerCase().replace(/['’״׳]/g, "");
+  const needle = loose(query.trim());
   const shown = needle
-    ? cities.filter(
-        (c) => c.name_he.includes(query.trim()) || c.name_en.toLowerCase().includes(needle)
-      )
+    ? cities.filter((c) => loose(c.name_he).includes(needle) || loose(c.name_en).includes(needle))
     : cities;
 
   async function choose(cityId) {
