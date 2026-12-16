@@ -75,6 +75,7 @@ export const api = {
       body: { token, new_password: newPassword },
       auth: false,
     }),
+  refreshToken: () => request("/auth/refresh", { method: "POST" }),
   me: () => request("/auth/me"),
   myStats: (sportId) => request(`/auth/me/stats${sportId ? `?sport_id=${sportId}` : ""}`),
   updateProfile: (fields) => request("/auth/me", { method: "PATCH", body: fields }),

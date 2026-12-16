@@ -14,20 +14,32 @@ export function AuthProvider({ children }) {
       return;
     }
 
-    // The backend can take a while to wake up (free-tier cold start), so
-    // don't leave the user staring at a loading screen forever: fall back
-    // to the logged-out state after a timeout, and still log them in if
-    // the slow response eventually comes back.
-    let timedOut = false;
-    const timeout = setTimeout(() => {
-      timedOut = true;
-      setLoading(false);
-    }, 8000);
-
+    // No timeout here on purpose. There used to be one: after 8 seconds this
+    // declared the auth check finished with `user` still null, and
+    // ProtectedRoute read that as "not signed in" and sent the player to the
+    // sign-in screen — while their token was perfectly valid and the answer
+    // was still on its way. The backend sleeps on the free tier and takes
+    // 30-50 seconds to wake, which on a phone opened once a day is nearly
+    // every time, and that is why signing in again became a habit. The
+    // loading screen covers the wait and offers its own retry after 8
+    // seconds; api.js gives up at 45 and the catch below handles that.
     api
       .me()
       .then((userData) => {
         setUser(userData);
+        // The quiet renewal: push the token's expiry a month further out
+        // whenever the one in hand is more than a day old, so a player who
+        // keeps using Rally is never signed out mid-season. The server
+        // answers null when there is nothing to do, and refuses once the
+        // session is three months past the real sign-in — at which point
+        // /auth/me has already failed and we are not here at all. A failure
+        // changes nothing: the token we have still works.
+        api
+          .refreshToken()
+          .then((res) => {
+            if (res?.access_token) localStorage.setItem("token", res.access_token);
+          })
+          .catch(() => {});
         // Keep the stored language in step with the one this device reads in,
         // so pushes written on the server arrive in the right language.
         const chosen = localStorage.getItem("rally-language") || "he";
@@ -45,10 +57,8 @@ export function AuthProvider({ children }) {
           return;
         }
         // The token stays; the next load will try again.
-        if (!timedOut) setLoading(false);
       })
       .finally(() => {
-        clearTimeout(timeout);
         setLoading(false);
       });
   }, []);

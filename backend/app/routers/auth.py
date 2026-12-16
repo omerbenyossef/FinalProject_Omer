@@ -14,6 +14,8 @@ from ..auth import (
     get_current_user,
     hash_password,
     normalize_email,
+    oauth2_scheme,
+    renew_access_token,
     verify_password,
 )
 from ..database import get_db
@@ -168,6 +170,23 @@ def google_sign_in(payload: schemas.GoogleSignIn, db: Session = Depends(get_db))
 @router.get("/me", response_model=schemas.UserOut)
 def me(current_user: models.User = Depends(get_current_user)):
     return current_user
+
+
+@router.post("/refresh")
+def refresh(
+    current_user: models.User = Depends(get_current_user),
+    token: str = Depends(oauth2_scheme),
+):
+    """The quiet renewal. The app calls this once every time it opens; most
+    calls answer `null`, meaning "the token you have is fine, keep it". When it
+    does hand back a token the app swaps it in without saying anything — which
+    both pushes the expiry a month further out and, on an iPhone, counts as
+    touching the stored token so Safari stops treating it as abandoned.
+
+    Depending on get_current_user is the whole access check: a banned, deleted
+    or three-months-stale session is turned away there and never gets here, so
+    a renewal can only ever extend a session that is valid right now."""
+    return {"access_token": renew_access_token(token)}
 
 
 @router.patch("/me", response_model=schemas.UserOut)

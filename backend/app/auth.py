@@ -27,10 +27,23 @@ if SECRET_KEY == _DEV_SECRET and not os.environ.get("DATABASE_URL", "").startswi
             "in the service's environment and deploy again."
         )
 ALGORITHM = "HS256"
-# Three months. A week meant signing in again every week, on a phone, for an
-# app somebody opens twice a week — and the sign-in screen is the one place
-# this app has nothing to offer.
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 90
+# A sliding month. The app renews the token quietly every time it opens (see
+# POST /auth/refresh), so a player who uses Rally never reaches this date —
+# the month only runs out for somebody who stopped opening the app, and then
+# the sign-in screen is the right answer anyway.
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30
+
+# The ceiling the quiet renewal may not climb past. However often a token is
+# renewed, 90 days after the player actually typed their password (or picked
+# their Google account) they type it again. That is what makes it an
+# authentication and not a key somebody keeps forever: a phone that was lost,
+# lent or sold stops being a signed-in phone within three months.
+ABSOLUTE_SESSION_DAYS = 90
+
+# Don't mint a new token on every single app open — once the one in hand is a
+# day old is often enough to keep the sliding month ahead of the player, and
+# to keep iOS from evicting the stored token as untouched.
+RENEW_TOKEN_AFTER_HOURS = 24
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -64,10 +77,59 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+    """`auth_at` is the moment the player actually proved who they are, and it
+    is carried across every quiet renewal untouched — a renewed token says "I
+    have been signed in since January", not "I signed in just now". Everything
+    that measures the real age of a session reads this, not `iat`."""
     to_encode = data.copy()
-    expire = datetime.utcnow() + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
+    now = datetime.utcnow()
+    to_encode.setdefault("auth_at", int(now.timestamp()))
+    to_encode.setdefault("iat", int(now.timestamp()))
+    expire = now + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def _session_age(payload: dict) -> Optional[timedelta]:
+    """How long ago this session's owner last signed in for real, or None for a
+    token minted before `auth_at` existed. Those are left alone: they carry
+    their own expiry and will be replaced by a renewed one on the next open."""
+    auth_at = payload.get("auth_at")
+    if auth_at is None:
+        return None
+    try:
+        return datetime.utcnow() - datetime.utcfromtimestamp(int(auth_at))
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def renew_access_token(token: str) -> Optional[str]:
+    """A fresh token for the same session, or None when there is nothing to do
+    — the one in hand is young enough, or the session has run its three months
+    and the player has to sign in again (which `get_current_user` is already
+    turning away)."""
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        return None
+
+    age = _session_age(payload)
+    if age is not None and age > timedelta(days=ABSOLUTE_SESSION_DAYS):
+        return None
+
+    issued_at = payload.get("iat")
+    if issued_at is not None:
+        try:
+            minted = datetime.utcfromtimestamp(int(issued_at))
+        except (TypeError, ValueError, OverflowError, OSError):
+            minted = None
+        if minted and datetime.utcnow() - minted < timedelta(hours=RENEW_TOKEN_AFTER_HOURS):
+            return None
+
+    data = {"sub": payload["sub"]}
+    if payload.get("auth_at") is not None:
+        data["auth_at"] = payload["auth_at"]
+    return create_access_token(data)
 
 
 def get_current_user(
@@ -84,6 +146,12 @@ def get_current_user(
         if user_id is None:
             raise credentials_exception
     except JWTError:
+        raise credentials_exception
+
+    # Three months since the player last proved who they are is the end of the
+    # session, however recently the token itself was renewed.
+    age = _session_age(payload)
+    if age is not None and age > timedelta(days=ABSOLUTE_SESSION_DAYS):
         raise credentials_exception
 
     user = db.query(models.User).filter(models.User.id == int(user_id)).first()
