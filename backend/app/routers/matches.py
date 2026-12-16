@@ -582,7 +582,11 @@ def list_matches(
 
 
 @router.get("/all", response_model=list[schemas.MatchOut])
-def list_all_matches(league_id: int, db: Session = Depends(get_db)):
+def list_all_matches(
+    league_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     _auto_confirm_overdue(db)
     matches = (
         db.query(models.Match)

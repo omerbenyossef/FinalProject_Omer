@@ -229,7 +229,10 @@ def _to_league_out(
 
 
 @router.get("/", response_model=list[schemas.LeagueOut])
-def list_leagues(db: Session = Depends(get_db)):
+def list_leagues(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     _auto_confirm_overdue(db)
     leagues = (
         db.query(models.League)
@@ -961,7 +964,11 @@ def update_league_rules(
 
 
 @router.get("/{league_id}", response_model=schemas.LeagueOut)
-def get_league(league_id: int, db: Session = Depends(get_db)):
+def get_league(
+    league_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     return _to_league_out(_get_league_or_404(db, league_id))
 
 
@@ -1316,7 +1323,11 @@ def delete_league(
 
 
 @router.get("/{league_id}/members", response_model=list[schemas.MemberOut])
-def list_members(league_id: int, db: Session = Depends(get_db)):
+def list_members(
+    league_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     league = _get_league_or_404(db, league_id)
     return [m.user for m in league.memberships]
 
@@ -1455,7 +1466,11 @@ def _pair_standings(db: Session, league: models.League, completed, latest_round)
 
 
 @router.get("/{league_id}/standings", response_model=list[schemas.StandingRow])
-def get_standings(league_id: int, db: Session = Depends(get_db)):
+def get_standings(
+    league_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     _auto_confirm_overdue(db)
     league = _get_league_or_404(db, league_id)
 

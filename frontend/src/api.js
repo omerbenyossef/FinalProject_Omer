@@ -108,7 +108,7 @@ export const api = {
 
   listSports: () => request("/sports/", { auth: false }),
 
-  listLeagues: () => request("/leagues/", { auth: false }),
+  listLeagues: () => request("/leagues/"),
   // pairId is the pair switcher's lens: with one chosen, these answer for
   // that pair alone. Omitted, they answer for all of the player's pairs.
   myLeagues: (pairId) => request(`/leagues/mine${pairId ? `?pair_id=${pairId}` : ""}`),
@@ -136,7 +136,7 @@ export const api = {
     request(`/leagues/mine/open-items${pairId ? `?pair_id=${pairId}` : ""}`),
   opsOverview: (range) => request(`/ops/overview?range=${range}`),
   createLeague: (data) => request("/leagues/", { method: "POST", body: data }),
-  getLeague: (id) => request(`/leagues/${id}`, { auth: false }),
+  getLeague: (id) => request(`/leagues/${id}`),
   // pairId is required by a doubles league and refused by a singles one.
   joinLeague: (id, code, pairId = null) =>
     request(`/leagues/${id}/join`, {
@@ -207,11 +207,11 @@ export const api = {
         cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""
       }`
     ),
-  listMembers: (id) => request(`/leagues/${id}/members`, { auth: false }),
-  getStandings: (id) => request(`/leagues/${id}/standings`, { auth: false }),
+  listMembers: (id) => request(`/leagues/${id}/members`),
+  getStandings: (id) => request(`/leagues/${id}/standings`),
 
   listMatches: (leagueId) => request(`/leagues/${leagueId}/matches/`),
-  listAllMatches: (leagueId) => request(`/leagues/${leagueId}/matches/all`, { auth: false }),
+  listAllMatches: (leagueId) => request(`/leagues/${leagueId}/matches/all`),
   createMatch: (leagueId, opponentId) =>
     request(`/leagues/${leagueId}/matches/`, { method: "POST", body: { opponent_id: opponentId } }),
   generateSchedule: (leagueId) =>
